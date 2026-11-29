@@ -1,3 +1,4 @@
+import {buildPaymentPdf} from './lib/quitacao-pdf.mjs';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 const $=id=>document.getElementById(id);let db,tab='import',drivers=[],rows=[],pages={routes:0,sac:0,occurrences:0},totals={routes:0,sac:0,occurrences:0},pending=[],checks=[],nfPending=[],modalSave=()=>{};
 const cfg=window.INNOVA_PCD_CONFIG||{};
@@ -1705,34 +1706,10 @@ $('payment-print').onclick=async()=>{
  const driver=$('payment-driver').value;
  const rows=selected.map(el=>paymentCandidates.find(r=>payKey(r)===el.dataset.id)).filter(Boolean);
  if(!rows.length){error.textContent='Não foram encontradas rotas selecionadas.';return;}
- const doc=new api.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
- if(typeof doc.autoTable!=='function'){error.textContent='Módulo de tabelas PDF indisponível.';return;}
- const money=v=>payCurrency(Number(v)||0);
- const navy=[5,48,102],light=[212,234,245],gold=[255,198,75],ink=[20,46,74];
  const selectedItems=selected.map(el=>{const r=paymentCandidates.find(x=>payKey(x)===el.dataset.id);const st=payRowState(r);const input=document.querySelector(`#payment-rows .pay-amount[data-id="${el.dataset.id}"]`);return {r,st,amount:Number(input?.value||0)};});
  if(selectedItems.some(x=>!Number.isFinite(x.amount)||x.amount<=0||x.amount>x.st.balance+.001)){error.textContent='Revise os valores selecionados antes de emitir o extrato.';return;}
- const sum=fn=>selectedItems.reduce((n,x)=>n+Number(fn(x)||0),0);
- const total=sum(x=>x.st.due),paid=sum(x=>x.st.paid+x.st.settled),toPay=sum(x=>x.amount),remaining=sum(x=>x.st.balance)-toPay;
- const isAdvance=paymentMode==='ADVANCE';
- const isoDates=rows.map(r=>String(r.date||'').slice(0,10)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
- const dateLabel=iso=>billingBR(iso);
- const periodFrom=isoDates.length?dateLabel(isoDates[0]):'—',periodTo=isoDates.length?dateLabel(isoDates[isoDates.length-1]):'—';
- const fmtDate=iso=>{const d=new Date(iso+'T12:00:00');return d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}).toUpperCase();};
- const subtitle=(isAdvance?'ADIANTAMENTO':'QUITAÇÃO')+' · '+(isoDates.length?fmtDate(isoDates[0]):'PERÍODO SELECIONADO');
- const txt=(v,x,y,size=8,color=ink,bold=false,align='left')=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(...color);doc.text(String(v),x,y,{align});};
- const header=()=>{doc.setFillColor(...navy);doc.rect(0,0,297,22,'F');txt('RELATÓRIO DE TRANSPORTE',9,10,15,[255,255,255],true);txt(subtitle,9,17,9,gold,true);doc.setFillColor(...light);doc.rect(9,27,279,13,'F');txt('MOTORISTA: '+driver,12,35,9,navy,true);txt('PERÍODO: '+periodFrom+' a '+periodTo,285,35,8,navy,true,'right');};
- header();
- const body=selectedItems.map(({r,st,amount})=>[dateLabel(r.date),String(r.plan||'—'),String(r.city||'—'),Number(r.weight||r.peso||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),money(r.freight),money(r.toll),money(r.comp),money(st.due),money(st.paid+st.settled),money(amount)]);
- doc.autoTable({startY:44,margin:{left:9,right:9,top:44,bottom:27},head:[['DATA ROTA','PLANO','CIDADE REFERÊNCIA','PESO','FRETE','PEDÁGIO','COMPLEMENTO','TOTAL','ADIANTAMENTO PAGO','SALDO A PAGAR']],body,theme:'plain',showHead:'everyPage',styles:{font:'helvetica',fontSize:7.1,cellPadding:2.1,textColor:ink,overflow:'ellipsize',valign:'middle'},headStyles:{fillColor:light,textColor:navy,fontStyle:'bold',fontSize:6.8},alternateRowStyles:{fillColor:[246,250,253]},columnStyles:{0:{cellWidth:23},1:{cellWidth:25},2:{cellWidth:52},3:{cellWidth:24},4:{cellWidth:24},5:{cellWidth:23},6:{cellWidth:28},7:{cellWidth:24},8:{cellWidth:29},9:{cellWidth:27}},didDrawPage:()=>{if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
- let y=doc.lastAutoTable.finalY+2;
- if(y+37>183){doc.addPage();header();y=48;}
- doc.setFillColor(...navy);doc.rect(9,y,279,8,'F');txt('TOTAIS · '+selectedItems.length+' FRETES',12,y+5.6,8,[255,255,255],true);txt(money(total),230,y+5.6,8,[255,255,255],true,'right');txt(money(paid),257,y+5.6,8,[255,255,255],true,'right');txt(money(toPay),285,y+5.6,8,[255,255,255],true,'right');
- y+=13;const x=170,w=118;
- for(const [i,label,value] of [['TOTAL DO FECHAMENTO',total],['ADIANTAMENTOS ANTERIORES',paid],['VALOR DESTE FECHAMENTO',toPay],['SALDO REMANESCENTE',remaining]].entries()){
-  const yy=y+i*8;doc.setFillColor(...(i===3?gold:i===0?navy:[235,243,249]));doc.rect(x,yy,w,8,'F');txt(label,x+3,yy+5.6,8,i===0?[255,255,255]:navy,true);txt(money(value),x+w-3,yy+5.6,8,i===0?[255,255,255]:navy,true,'right');
- }
- const pages=doc.internal.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);txt('INNOVA SOLUÇÕES LOGÍSTICAS · FECHAMENTO DE AGREGADOS',9,202,7,[115,135,155]);txt('Página '+i+' de '+pages,287,202,7,[115,135,155],false,'right');}
- const filename='INNOVA_'+(paymentMode==='ADVANCE'?'ADIANTAMENTO':'QUITACAO')+'_'+driver.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_')+'_'+$('payment-date').value+'.pdf';
+ let doc,filename;
+ try{({doc,filename}=buildPaymentPdf({api,driver,selectedItems,paymentMode,paymentDate:$('payment-date').value}));}catch(e){error.textContent=e.message;return;}
  if(window.__innovaBatchPdfCapture)return {doc,filename};
  doc.save(filename);
 };
