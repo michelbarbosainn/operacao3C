@@ -721,3 +721,18 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 
 /* INNOVA: resumo de quitação e totalizadores */
 .pay-overview-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:10px 0}.pay-overview-kpis>div{border:1px solid #dce6ef;background:#f4f8fc;border-radius:8px;padding:10px}.pay-overview-kpis small,.pay-overview-kpis strong{display:block}.pay-overview-kpis strong{font-size:16px;color:#173d60;margin-top:4px}.payment-dialog .pay-overview-scroll{max-height:34vh}.pay-overview-table td:not(:first-child),.pay-overview-table th:not(:first-child){text-align:right;white-space:nowrap}.payment-table tfoot td,#billing-table tfoot td{position:sticky;bottom:0;background:#e8f1f8;color:#173d60;font-weight:600;z-index:2;white-space:nowrap;border-top:1px solid #b6cbdc}.billing-balance-col:last-child,.pay-overview-table td:last-child{color:#176344;font-weight:600}#payment-overview h3{font-size:14px;margin:12px 0 6px}
+
+/* Quitação V2.1: escopo restrito ao modal de quitação */
+#payment-modal [hidden]{display:none!important}
+.pay-inline-mode .pay-overview-scroll{max-height:58vh!important;overflow:auto}
+.pay-inline-mode .pay-overview-table{table-layout:fixed;width:100%;min-width:1000px}
+.pay-inline-mode .pay-overview-table th:first-child{width:22%}
+.pay-inline-mode .pay-overview-table th:nth-child(2){width:7%}
+.pay-inline-mode .pay-overview-table>tbody>tr>td{overflow:hidden;text-overflow:ellipsis}
+.pay-inline-mode .pay-inline-row>td{padding:0!important;white-space:normal!important;text-align:left!important;color:inherit!important;font-weight:normal!important}
+.pay-inline-panel{padding:12px;background:#f4f8fc;border-left:3px solid #497ca6;min-height:160px;max-width:100%;overflow:hidden}
+.pay-inline-panel #payment-rows{max-height:34vh;overflow:auto}
+.pay-inline-panel .payment-table{table-layout:fixed;width:100%;min-width:850px}
+.pay-chevron{display:inline-block;width:16px;color:#497ca6}
+.pay-inline-mode .billing-city-link:focus-visible{outline:2px solid #497ca6;outline-offset:2px}
+@media(max-width:740px){.pay-inline-mode .payment-dialog{width:98vw;padding:8px}.pay-inline-mode .pay-overview-scroll{max-height:55vh!important}.pay-inline-panel{padding:8px}.pay-inline-panel .payment-footer{flex-wrap:wrap}}
