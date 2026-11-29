@@ -736,3 +736,5 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 .pay-chevron{display:inline-block;width:16px;color:#497ca6}
 .pay-inline-mode .billing-city-link:focus-visible{outline:2px solid #497ca6;outline-offset:2px}
 @media(max-width:740px){.pay-inline-mode .payment-dialog{width:98vw;padding:8px}.pay-inline-mode .pay-overview-scroll{max-height:55vh!important}.pay-inline-panel{padding:8px}.pay-inline-panel .payment-footer{flex-wrap:wrap}}
+
+.pay-overview-table .pay-driver-pdf{white-space:nowrap;padding:4px 9px;font-size:11px;}

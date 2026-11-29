@@ -1637,7 +1637,7 @@ function payToggleDetail(name,button,tr){
  root.querySelectorAll('[aria-expanded]').forEach(el=>{el.setAttribute('aria-expanded','false');el.querySelector('.pay-chevron').textContent='▸';});
  if(payExpanded===name){payExpanded=null;$('payment-detail-home').hidden=true;payTotal();return;}
  payExpanded=name;$('payment-driver').value=name;
- const detail=document.createElement('tr');detail.className='pay-inline-row';const cell=detail.insertCell();cell.colSpan=9;
+ const detail=document.createElement('tr');detail.className='pay-inline-row';const cell=detail.insertCell();cell.colSpan=10;
  const panel=document.createElement('div');panel.id='payment-inline-detail';panel.className='pay-inline-panel';panel.setAttribute('role','region');panel.setAttribute('aria-label','Rotas de '+name);cell.append(panel);tr.after(detail);
  panel.append($('payment-rows'),$('payment-detail-actions'));$('payment-detail-home').hidden=true;
  button.setAttribute('aria-expanded','true');button.querySelector('.pay-chevron').textContent='▾';$('payment-error').textContent='';payRender();
@@ -1648,8 +1648,8 @@ function payOverview(){
  const all=[...groups.values()].flat(),a=payAggregate(all);
  payKpis($('payment-overview-kpis'),[['Motoristas',String(groups.size)],['Rotas',String(a.count)],['Total bruto',payCurrency(a.due)],['Adiantamentos pagos',payCurrency(a.paid)],['Quitações pagas',payCurrency(a.settled)],['Saldo a pagar',payCurrency(a.balance)]]);
  $('payment-overview-note').textContent='Todos os registros dos filtros de faturamento, inclusive quitados. '+(a.unknown?`${a.unknown} rota(s) sem valor definido: totais parciais. `:'')+'Para consultar todos os motoristas, deixe o filtro Motorista do faturamento em Todos.';
- const root=$('payment-overview-table');root.replaceChildren();const t=document.createElement('table');t.className='payment-table pay-overview-table';t.innerHTML='<thead><tr><th>Motorista</th><th>Rotas</th><th>Frete</th><th>Pedágio</th><th>Adicional</th><th>Total bruto</th><th>Adiantado</th><th>Quitado</th><th>Saldo</th></tr></thead>';
- const body=t.createTBody();const append=(target,name,x,click)=>{const tr=target.insertRow();const td=tr.insertCell();if(click){const b=document.createElement('button');b.type='button';b.className='billing-city-link';b.textContent=name;if(payInlineEnabled()){const arrow=document.createElement('span');arrow.className='pay-chevron';arrow.textContent='▸';arrow.setAttribute('aria-hidden','true');b.prepend(arrow);b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','payment-rows');b.onclick=()=>payToggleDetail(name,b,tr);}else b.onclick=click;td.append(b);}else td.textContent=name;for(const v of [x.count,...['freight','toll','comp','due','paid','settled','balance'].map(k=>payCurrency(x[k]))])tr.insertCell().textContent=v;};
+ const root=$('payment-overview-table');root.replaceChildren();const t=document.createElement('table');t.className='payment-table pay-overview-table';t.innerHTML='<thead><tr><th>Motorista</th><th>Rotas</th><th>Frete</th><th>Pedágio</th><th>Adicional</th><th>Total bruto</th><th>Adiantado</th><th>Quitado</th><th>Saldo</th><th>Relatório</th></tr></thead>';
+ const body=t.createTBody();const append=(target,name,x,click)=>{const tr=target.insertRow();const td=tr.insertCell();if(click){const b=document.createElement('button');b.type='button';b.className='billing-city-link';b.textContent=name;if(payInlineEnabled()){const arrow=document.createElement('span');arrow.className='pay-chevron';arrow.textContent='▸';arrow.setAttribute('aria-hidden','true');b.prepend(arrow);b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','payment-rows');b.onclick=()=>payToggleDetail(name,b,tr);}else b.onclick=click;td.append(b);}else td.textContent=name;for(const v of [x.count,...['freight','toll','comp','due','paid','settled','balance'].map(k=>payCurrency(x[k]))])tr.insertCell().textContent=v;const action=tr.insertCell();if(click){const pdf=document.createElement('button');pdf.type='button';pdf.className='secondary pay-driver-pdf';pdf.textContent='PDF';pdf.setAttribute('aria-label','Baixar PDF de '+name);pdf.onclick=()=>payDownloadDriver(name,pdf);action.append(pdf);}};
  for(const [name,rows] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')))append(body,name,payAggregate(rows),()=>{$('payment-driver').value=name;payRender();$('payment-rows').scrollIntoView({block:'nearest'});});
  append(t.createTFoot(),'TOTAL',a);root.append(t);
 }
@@ -1692,6 +1692,18 @@ async function paymentPdfReady(){
   return true;
  })();
  try{return await paymentPdfLoading;}finally{paymentPdfLoading=null;}
+}
+// Relatório individual do saldo integral filtrado, sem criar solicitação.
+async function payDownloadDriver(driver,button){
+ const error=$('payment-export-error');error.textContent='';button.disabled=true;button.textContent='Gerando…';
+ try{
+  const rows=paymentCandidates.filter(r=>r.driver===driver);
+  const selectedItems=rows.map(r=>({r:{...r},st:payRowState(r)})).map(x=>({...x,amount:x.st.balance}));
+  if(!selectedItems.length||selectedItems.some(x=>x.st.due==null||!Number.isFinite(x.amount)||x.st.locked&&x.amount>0))throw Error('Há rotas com valores indefinidos ou inconsistentes. Confira o faturamento.');
+  const paymentDate=$('payment-date').value;if(!paymentDate)throw Error('Informe a data prevista para pagamento.');
+  if(!await paymentPdfReady())throw Error('Biblioteca PDF indisponível. Tente novamente.');
+  const {doc,filename}=buildPaymentPdf({api:window.jspdf,driver,selectedItems,paymentMode:'SETTLEMENT',paymentDate,reportOnly:true});doc.save(filename);
+ }catch(e){error.textContent=driver+': '+e.message;}finally{button.disabled=false;button.textContent='PDF';}
 }
 $('payment-print').onclick=async()=>{
  const error=$('payment-error');error.textContent='';
