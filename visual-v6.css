@@ -738,3 +738,9 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 @media(max-width:740px){.pay-inline-mode .payment-dialog{width:98vw;padding:8px}.pay-inline-mode .pay-overview-scroll{max-height:55vh!important}.pay-inline-panel{padding:8px}.pay-inline-panel .payment-footer{flex-wrap:wrap}}
 
 .pay-overview-table .pay-driver-pdf{white-space:nowrap;padding:4px 9px;font-size:11px;}
+
+#pay-batch-modal [hidden]{display:none!important}
+#pay-batch-modal .pay-batch-drivers{max-height:none;overflow:visible}
+#pay-batch-modal .pay-batch-driver{overflow-x:auto}
+#pay-batch-modal summary input{width:17px;height:17px;margin:0 10px;vertical-align:middle}
+#pay-batch-modal .pay-batch-footer{position:sticky;bottom:0;background:white;padding:12px 0;z-index:2}
