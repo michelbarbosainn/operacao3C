@@ -744,3 +744,17 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 #pay-batch-modal .pay-batch-driver{overflow-x:auto}
 #pay-batch-modal summary input{width:17px;height:17px;margin:0 10px;vertical-align:middle}
 #pay-batch-modal .pay-batch-footer{position:sticky;bottom:0;background:white;padding:12px 0;z-index:2}
+
+/* Central de contas a pagar */
+#pay-queue-modal .payment-dialog{width:min(1400px,96vw);max-width:96vw;max-height:94vh;overflow:auto}
+#pay-queue-modal .cp-filters{display:grid;grid-template-columns:2fr 1fr 1.5fr 1fr 1fr auto;gap:10px;align-items:end;margin:12px 0}
+#pay-queue-modal .cp-filters label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#37566a;min-width:0}
+#pay-queue-modal .cp-filters input,#pay-queue-modal .cp-filters select{width:100%;min-width:0;box-sizing:border-box}
+#pay-queue-modal .cp-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0;font-size:12px;color:#526c7b}
+#pay-queue-table{max-height:55vh;overflow:auto}
+#pay-queue-table thead th{position:sticky;top:0;z-index:2;background:#eaf2f8}
+#pay-queue-table td{white-space:nowrap}
+#pay-queue-table tr[data-cp-status="paid"] td:nth-child(9){color:#18704c}
+#pay-queue-table tr[data-cp-status="cancelled"]{color:#77838c}
+#pay-queue-table tr[data-cp-status="partial"] td:nth-child(9){color:#986100}
+@media(max-width:900px){#pay-queue-modal .cp-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}

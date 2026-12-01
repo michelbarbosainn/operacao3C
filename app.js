@@ -1818,30 +1818,42 @@ $('pay-receipt-save').onclick=async()=>{
  }
  finally{btn.disabled=false;}
 };
-async function payQueueOpen(){
- requireFinanceOwner();$('pay-queue-modal').classList.remove('hidden');$('pay-queue-error').textContent='';
- const root=$('pay-queue-table');root.textContent='Carregando solicitações…';
- try{
-  const data=await rpc('pcd_finance_request_list');const payments=await rpc('pcd_finance_payment_totals');
-  const totals=new Map((payments||[]).map(x=>[Number(x.request_id),Number(x.paid_amount)]));
-  const pending=(data||[]).filter(x=>x.status==='PENDING');
-  payKpis($('pay-queue-summary'),[['Solicitações ativas',String(pending.length)],['Total pago',payFmt(pending.reduce((n,x)=>n+(totals.get(Number(x.id))||0),0))],['Saldo pendente',payFmt(pending.reduce((n,x)=>n+Math.max(0,Number(x.total_amount)-(totals.get(Number(x.id))||0)),0))]]);
-  root.replaceChildren();if(!data?.length){root.textContent='Nenhuma solicitação cadastrada.';return;}
+let cpData=[],cpTotals=new Map(),cpReady=false,cpGeneration=0;
+const cpLabels={waiting:'Aguardando pagamento',partial:'Parcialmente pago',paid:'Pago',cancelled:'Cancelada',other:'Outra situação'};
+function cpState(req,paid){if(req.status==='CANCELLED')return 'cancelled';if(req.status==='PAID'||Number(req.total_amount)-paid<.01)return 'paid';if(req.status==='PENDING')return paid>0?'partial':'waiting';return 'other';}
+function cpRender(){
+ if(!cpReady)return;
+ const root=$('pay-queue-table'),totals=cpTotals;
+ const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const q=norm($('cp-search').value),kind=$('cp-kind').value,statusFilter=$('cp-status').value,from=$('cp-from').value,to=$('cp-to').value;
+ const filtered=cpData.filter(req=>{const status=cpState(req,totals.get(Number(req.id))||0),date=String(req.expected_on||'').slice(0,10);return (!q||norm(req.driver_name).includes(q)||String(req.id).includes(q))&&(!kind||(kind==='ADVANCE'?req.kind==='ADVANCE':req.kind!=='ADVANCE'))&&(!statusFilter||(statusFilter==='open'?['waiting','partial'].includes(status):status===statusFilter))&&(!from||date&&date>=from)&&(!to||date&&date<=to);});
+ const active=filtered.filter(x=>x.status==='PENDING'),paid=x=>totals.get(Number(x.id))||0;
+ payKpis($('pay-queue-summary'),[['Solicitações ativas',String(active.length)],['Total pago (filtro)',payFmt(filtered.reduce((n,x)=>n+paid(x),0))],['Saldo pendente (filtro)',payFmt(active.reduce((n,x)=>n+Math.max(0,Number(x.total_amount)-paid(x)),0))]]);
+ $('cp-count').textContent=`${filtered.length} de ${cpData.length} solicitações · totais conforme filtros`;
+ root.replaceChildren();if(!filtered.length){root.textContent='Nenhuma solicitação para os filtros selecionados.';return;}
   const t=document.createElement('table');t.className='payment-table';t.innerHTML='<thead><tr><th>Nº</th><th>Motorista</th><th>Tipo</th><th>Previsto</th><th>Rotas</th><th>Solicitado</th><th>Pago</th><th>Saldo</th><th>Situação</th><th>Ação</th></tr></thead>';
   const body=document.createElement('tbody');
-  for(const req of data){
+  for(const req of filtered){
    const paid=totals.get(Number(req.id))||0,balance=Math.max(0,Number(req.total_amount)-paid);
-   const status=req.status==='CANCELLED'?'Cancelada':req.status==='PAID'||balance<.01?'Pago':paid>0?'Parcialmente pago':'Aguardando pagamento';
+   const status=cpLabels[cpState(req,paid)];
    const tr=document.createElement('tr');
-   for(const v of [req.id,req.driver_name,req.kind==='ADVANCE'?'Adiantamento':'Fechamento',billingBR(req.expected_on),req.route_count,payFmt(req.total_amount),payFmt(paid),payFmt(balance),status]){const td=document.createElement('td');td.textContent=String(v??'');tr.append(td);}
+   for(const v of [req.id,req.driver_name,req.kind==='ADVANCE'?'Adiantamento':'Fechamento',billingBR(req.expected_on),req.route_count,payFmt(req.total_amount),payFmt(paid),req.status==='CANCELLED'?'—':payFmt(balance),status]){const td=document.createElement('td');td.textContent=String(v??'');tr.append(td);}
    const td=document.createElement('td');td.className='pay-row-actions';
    const view=document.createElement('button');view.type='button';view.className='secondary';view.textContent=balance>.001&&req.status==='PENDING'?'Baixar / Histórico':'Histórico';view.onclick=()=>payReceiptOpen(req).catch(e=>$('pay-queue-error').textContent=e.message);td.append(view);
    if(req.status==='PENDING'&&paid<.001){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Cancelar';b.onclick=async()=>{if(!confirm('Cancelar solicitação nº '+req.id+'?'))return;b.disabled=true;try{await rpc('pcd_finance_request_cancel',{p_request_id:Number(req.id)});await payQueueOpen();}catch(e){$('pay-queue-error').textContent=e.message;b.disabled=false;}};td.append(b);}
-   tr.append(td);body.append(tr);
+   tr.append(td);tr.dataset.cpStatus=cpState(req,paid);body.append(tr);
   }
   t.append(body);root.append(t);
- }catch(e){root.textContent='';$('pay-queue-error').textContent=e.message+' · Verifique se o SQL de pagamentos foi instalado.';}
 }
+async function payQueueOpen(){
+ requireFinanceOwner();$('pay-queue-modal').classList.remove('hidden');$('pay-queue-error').textContent='';
+ const generation=++cpGeneration,root=$('pay-queue-table');cpReady=false;root.textContent='Carregando solicitações…';$('pay-queue-summary').replaceChildren();$('cp-count').textContent='';
+ try{const [data,payments]=await Promise.all([rpc('pcd_finance_request_list'),rpc('pcd_finance_payment_totals')]);if(generation!==cpGeneration)return;cpData=data||[];cpTotals=new Map((payments||[]).map(x=>[Number(x.request_id),Number(x.paid_amount)]));cpReady=true;cpRender();}
+ catch(e){if(generation!==cpGeneration)return;root.textContent='';$('pay-queue-error').textContent=e.message;}
+}
+for(const id of ['cp-search','cp-kind','cp-status','cp-from','cp-to'])$(id).addEventListener(id==='cp-search'?'input':'change',cpRender);
+$('cp-clear').onclick=()=>{for(const id of ['cp-search','cp-kind','cp-status','cp-from','cp-to'])$(id).value='';cpRender();};
+$('cp-refresh').onclick=payQueueOpen;
 $('pay-queue-open').onclick=payQueueOpen;
 $('pay-queue-close').onclick=()=>$('pay-queue-modal').classList.add('hidden');
 async function loadBilling(){requireFinanceOwner();
