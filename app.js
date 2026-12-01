@@ -1621,7 +1621,7 @@ function payKey(r){return String(r.routeId);}
 function payDueDate(iso){const [y,m,d]=String(iso).split('-').map(Number);if(!y||!m||!d)return '';const target=d<=15?new Date(y,m-1,16):new Date(y,m,1);if(d>15)target.setMonth(target.getMonth()+1);while([0,6].includes(target.getDay()))target.setDate(target.getDate()+1);return `${target.getFullYear()}-${String(target.getMonth()+1).padStart(2,'0')}-${String(target.getDate()).padStart(2,'0')}`;}
 async function payLoadRecords(){const data=await rpc('pcd_payment_list');paymentRecords=new Map((data||[]).map(x=>[String(x.route_id),x]));}
 function payRowState(r){const record=paymentRecords.get(payKey(r));const paid=Number(record?.advance_paid||0),settled=Number(record?.settlement_paid||0),due=record?.locked_total==null?r.total:Number(record.locked_total);return {paid,settled,due,balance:due==null?null:Math.max(0,Math.round((due-paid-settled)*100)/100),locked:!!record?.is_settled};}
-function payStatus(r){const state=payRowState(r);if(state.locked||(state.balance!=null&&state.balance<=0))return 'settled';if(state.paid>0||state.settled>0)return 'partial';return 'pending';}
+function payStatus(r){const state=payRowState(r);if(state.balance!=null&&state.balance<=0)return 'settled';if(state.paid>0||state.settled>0)return 'partial';return 'pending';}
 // Resumo de quitação: usa o conjunto completo dos filtros de faturamento.
 function payAggregate(rows){
  const a={count:rows.length,freight:0,toll:0,comp:0,due:0,paid:0,settled:0,balance:0,unknown:0};
@@ -1771,7 +1771,7 @@ let payCurrentRequest=null;
 const payFmt=n=>payCurrency(Number(n)||0);
 function payKpis(root,labels){root.innerHTML=labels.map(([k,v])=>`<div><small>${esc(k)}</small><strong>${esc(v)}</strong></div>`).join('');}
 async function payLoadReceipts(id){return await rpc('pcd_finance_payment_list',{p_request_id:Number(id)});}
-async function payReceiptOpen(req){
+async function payReceiptOpen(req){$('pay-receipt-save').disabled=false;
  payCurrentRequest=req;$('pay-receipt-modal').classList.remove('hidden');$('pay-receipt-error').textContent='';$('pay-receipt-date').value=today();$('pay-receipt-file').value='';$('pay-receipt-later').checked=false;
  $('pay-receipt-subtitle').textContent=`Solicitação nº ${req.id} · ${req.driver_name}`;
  await payReceiptRefresh();
@@ -1807,16 +1807,16 @@ $('pay-receipt-save').onclick=async()=>{
   path=`${auth.user.id}/${req.id}/${crypto.randomUUID()}.${ext}`;
   const upload=await db.storage.from('pcd-payment-receipts').upload(path,file,{contentType:file.type,upsert:false});if(upload.error)throw upload.error;uploaded=true;}
   await rpc('pcd_finance_payment_record',{p_request_id:Number(req.id),p_amount:amount,p_paid_on:date,p_method:$('pay-receipt-method').value,p_reference:$('pay-receipt-reference').value||null,p_receipt_path:path});recorded=true;
-  message(later?'Pagamento registrado; comprovante pendente.':'Pagamento registrado com comprovante.');await payReceiptRefresh();await payQueueOpen();
+  message(later?'Pagamento registrado; comprovante pendente.':'Pagamento registrado com comprovante.');try{await loadBilling();await payReceiptRefresh();await payQueueOpen();}catch(refreshError){err.textContent='Pagamento registrado. Falha ao atualizar a consulta: '+refreshError.message;btn.disabled=true;return;}
  }catch(e){
   let cleanup='';
   if(uploaded&&!recorded){
    try{const removed=await db.storage.from('pcd-payment-receipts').remove([path]);cleanup=removed.error?' · Comprovante possivelmente armazenado; confira o Storage antes de tentar novamente.':' · Comprovante desta tentativa removido.';}
    catch(_){cleanup=' · Confira o Storage antes de tentar novamente.';}
   }
-  err.textContent='Baixa não concluída: '+e.message+cleanup;
+  err.textContent=(recorded?'Pagamento registrado; falha na atualização: ':'Baixa não concluída: ')+e.message+cleanup;
  }
- finally{btn.disabled=false;}
+ finally{btn.disabled=recorded;}
 };
 let cpData=[],cpTotals=new Map(),cpReady=false,cpGeneration=0;
 const cpLabels={waiting:'Aguardando pagamento',partial:'Parcialmente pago',paid:'Pago',cancelled:'Cancelada',other:'Outra situação'};
@@ -1855,7 +1855,7 @@ for(const id of ['cp-search','cp-kind','cp-status','cp-from','cp-to'])$(id).addE
 $('cp-clear').onclick=()=>{for(const id of ['cp-search','cp-kind','cp-status','cp-from','cp-to'])$(id).value='';cpRender();};
 $('cp-refresh').onclick=payQueueOpen;
 $('pay-queue-open').onclick=payQueueOpen;
-$('pay-queue-close').onclick=()=>$('pay-queue-modal').classList.add('hidden');
+$('pay-queue-close').onclick=()=>{$('pay-queue-modal').classList.add('hidden');loadBilling().catch(e=>message('Falha ao atualizar faturamento: '+e.message,true));};
 async function loadBilling(){requireFinanceOwner();
  await Promise.all([financeGetParams(),billingGetCosts(),billingLoadAdditions()]);
  const search='',date=null; // Filtros financeiros aplicados após consolidação.
@@ -1996,7 +1996,7 @@ async function loadBilling(){requireFinanceOwner();
   // V13.56: guardar referências ANTES de inserir STATUS no início da linha.
   // Índices numéricos deixam de ser válidos após insertBefore().
   const advanceCell=tr.children[14], totalPayCell=tr.children[16], marginCell=tr.children[25], marginPctCell=tr.children[26];
-  const update=()=>{const raw=amount.value.trim();const normalized=raw.replace(/\s/g,'').replace(/^R\$/i,'').replace(/\./g,'').replace(',','.');const val=raw===''?0:Number(normalized);if(!Number.isFinite(val)||val<0||!/^\d*(?:[.,]\d{0,2})?$/.test(raw.replace(/\s/g,'').replace(/^R\$/i,''))){amount.setCustomValidity('Informe valor válido (ex.: 540,00)');amount.reportValidity();return;}amount.setCustomValidity('');reason.disabled=val<=0;if(val<=0)reason.value='';const sr=summaryRows.find(x=>x.id===meta.id);if(sr){sr.comp=val;sr.advance=sr.freight==null||sr.toll==null?null:(sr.freight+val)*0.5+sr.toll;sr.total=sr.freight==null||sr.toll==null?null:sr.freight+sr.toll+val;sr.margin=sr.revenue==null||sr.total==null||sr.totalTaxes==null||sr.aver==null||sr.adminCost==null||sr.operatingCost==null||sr.cteCost==null?null:sr.revenue-sr.total-sr.totalTaxes-sr.aver-sr.adminCost-sr.operatingCost-sr.cteCost;billingSummaryRender(filteredSummary);billingPaymentFooter(filteredSummary,pageStart);}advanceCell.textContent=meta.freight==null||meta.toll==null?'Pendente':billingMoney((meta.freight+val)*0.5+meta.toll);totalPayCell.textContent=meta.freight==null||meta.toll==null?'Pendente':billingMoney(meta.freight+meta.toll+val);
+  const update=()=>{const raw=amount.value.trim();const normalized=raw.replace(/\s/g,'').replace(/^R\$/i,'').replace(/\./g,'').replace(',','.');const val=raw===''?0:Number(normalized);if(!Number.isFinite(val)||val<0||!/^\d*(?:[.,]\d{0,2})?$/.test(raw.replace(/\s/g,'').replace(/^R\$/i,''))){amount.setCustomValidity('Informe valor válido (ex.: 540,00)');amount.reportValidity();return;}amount.setCustomValidity('');reason.disabled=val<=0;if(val<=0)reason.value='';const sr=summaryRows.find(x=>x.id===meta.id);if(sr){sr.comp=val;sr.advance=sr.freight==null||sr.toll==null?null:(sr.freight+val)*0.5+sr.toll;sr.total=sr.freight==null||sr.toll==null?null:sr.freight+sr.toll+val;sr.margin=sr.revenue==null||sr.total==null||sr.totalTaxes==null||sr.aver==null||sr.adminCost==null||sr.operatingCost==null||sr.cteCost==null?null:sr.revenue-sr.total-sr.totalTaxes-sr.aver-sr.adminCost-sr.operatingCost-sr.cteCost;billingSummaryRender(filteredSummary);billingPaymentFooter(filteredSummary,pageStart);billingApplyView();}advanceCell.textContent=meta.freight==null||meta.toll==null?'Pendente':billingMoney((meta.freight+val)*0.5+meta.toll);totalPayCell.textContent=meta.freight==null||meta.toll==null?'Pendente':billingMoney(meta.freight+meta.toll+val);
    const totalCost=meta.freight==null||meta.toll==null?null:meta.freight+meta.toll+val;
    const margin=meta.revenue==null||totalCost==null||meta.totalTaxes==null||meta.aver==null||meta.adminCost==null||meta.operatingCost==null||meta.cteCost==null?null:meta.revenue-totalCost-meta.totalTaxes-meta.aver-meta.adminCost-meta.operatingCost-meta.cteCost;
    marginCell.textContent=billingMoney(margin);marginPctCell.textContent=margin==null||!meta.revenue?'Pendente':(margin/meta.revenue*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
@@ -2038,13 +2038,15 @@ async function loadBilling(){requireFinanceOwner();
  // Status financeiro inserido depois dos vínculos dos campos, preservando os índices internos existentes.
  const bt=$('billing-table').querySelector('table');
  if(bt){const header=bt.querySelector('thead tr');if(header){const th=document.createElement('th');th.textContent='STATUS';header.insertBefore(th,header.firstChild);}
-  bt.querySelectorAll('tbody tr').forEach((tr,i)=>{const state=payStatus(filteredSummary[pageStart+i]);const td=document.createElement('td');td.className='billing-payment-status';const dot=document.createElement('span');dot.className='payment-status-dot payment-status-'+state;const label={settled:'Liquidado',partial:'Parcialmente liquidado',pending:'Pendente de pagamento'}[state];dot.title=label;dot.setAttribute('role','img');dot.setAttribute('aria-label',label);td.append(dot);tr.insertBefore(td,tr.firstChild);});
+  bt.querySelectorAll('tbody tr').forEach((tr,i)=>{const state=payStatus(filteredSummary[pageStart+i]);const td=document.createElement('td');td.className='billing-payment-status';const dot=document.createElement('span');dot.className='payment-status-dot payment-status-'+state;const label={settled:'Liquidado',partial:'Parcialmente liquidado',pending:'Pendente de pagamento'}[state];dot.title=label;dot.setAttribute('role','img');dot.setAttribute('aria-label',label);td.append(dot,document.createTextNode(' '+label));tr.insertBefore(td,tr.firstChild);});
  }
- billingPaymentFooter(filteredSummary,pageStart);
+ billingPaymentFooter(filteredSummary,pageStart);billingApplyView();
  $('billing-page').textContent=`${filteredResult.length} rotas filtradas (${result.length} consolidadas no banco) · página ${billingPage+1}`;
  $('billing-prev').disabled=billingPage===0;$('billing-next').disabled=(billingPage+1)*50>=filteredResult.length;
 }
 
+function billingApplyView(){const compact=$('billing-view').value==='financial';$('billing-table').classList.toggle('billing-financial-view',compact);}
+$('billing-view').onchange=billingApplyView;
 function billingPaymentFooter(rows,start){
  const t=$('billing-table').querySelector('table');if(!t)return;
  const header=t.querySelector('thead tr');if(!header)return;
