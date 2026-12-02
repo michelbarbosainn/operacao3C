@@ -1689,6 +1689,24 @@ async function payDownloadDriver(driver,button){
   const {doc,filename}=buildPaymentPdf({api:window.jspdf,driver,selectedItems,paymentMode:'SETTLEMENT',paymentDate,reportOnly:true});doc.save(filename);
  }catch(e){error.textContent=driver+': '+e.message;}finally{button.disabled=false;button.textContent='PDF';}
 }
+// Extrato independente: somente leitura, sem seleção de rotas elegíveis.
+let statementRows=[];
+function statementSource(){return (managementBillingCache||[]).filter(r=>r.driver&&r.routeStatus!=='NÃO EMBARCOU');}
+function statementRender(){
+ const driver=$('pay-statement-driver').value,from=$('pay-statement-from').value,to=$('pay-statement-to').value;
+ const error=$('pay-statement-error');error.textContent='';
+ statementRows=from&&to&&from<=to?statementSource().filter(r=>r.driver===driver&&r.date>=from&&r.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||String(a.plan).localeCompare(String(b.plan))):[];
+ const a=payAggregate(statementRows);
+ payKpis($('pay-statement-summary'),[['Rotas',String(a.count)],['Total bruto',payCurrency(a.due)],['Adiantamentos pagos',payCurrency(a.paid)],['Quitações pagas',payCurrency(a.settled)],['Saldo a pagar',payCurrency(a.balance)]]);
+ const root=$('pay-statement-table');root.replaceChildren();const t=document.createElement('table');t.className='payment-table';t.innerHTML='<thead><tr><th>Data rota</th><th>Plano</th><th>Cidade</th><th>Total</th><th>Adiantado</th><th>Quitado</th><th>Saldo</th><th>Situação</th></tr></thead>';const body=t.createTBody();
+ for(const r of statementRows){const st=payRowState(r);const tr=body.insertRow();for(const v of [billingBR(r.date),r.plan,r.city,st.due==null?'Pendente':payCurrency(st.due),payCurrency(st.paid),payCurrency(st.settled),st.balance==null?'Pendente':payCurrency(st.balance),st.balance==null?'Valor indefinido':st.balance===0?'Quitado':st.paid+st.settled>0?'Parcial':'Em aberto'])tr.insertCell().textContent=v;}
+ root.append(t);if(!from||!to||from>to)error.textContent='Informe um período válido.';else if(!statementRows.length)error.textContent='Nenhuma rota no período.';else if(a.unknown)error.textContent='Há rotas com valores indefinidos; totais parciais. Regularize o faturamento para emitir o PDF.';
+ $('pay-statement-pdf').disabled=!statementRows.length||!!a.unknown;
+}
+$('pay-statement-open').onclick=async()=>{const b=$('pay-statement-open');b.disabled=true;try{requireFinanceOwner();await loadBilling();const d=$('pay-statement-driver');d.replaceChildren();for(const name of [...new Set(statementSource().map(r=>r.driver))].sort((a,b)=>a.localeCompare(b,'pt-BR'))){const o=document.createElement('option');o.value=o.textContent=name;d.append(o);}const current=$('billing-driver').value;if([...d.options].some(o=>o.value===current))d.value=current;const now=today();$('pay-statement-from').value=now.slice(0,7)+'-01';$('pay-statement-to').value=now;$('pay-statement-modal').classList.remove('hidden');statementRender();}catch(e){message(e.message,true);}finally{b.disabled=false;}};
+$('pay-statement-close').onclick=()=>$('pay-statement-modal').classList.add('hidden');
+for(const id of ['pay-statement-driver','pay-statement-from','pay-statement-to'])$(id).onchange=statementRender;
+$('pay-statement-pdf').onclick=async()=>{const b=$('pay-statement-pdf');b.disabled=true;try{requireFinanceOwner();await payLoadRecords();statementRender();b.disabled=true;const driver=$('pay-statement-driver').value;const selectedItems=statementRows.map(r=>{const st=payRowState(r);return {r,st,amount:st.balance};});if(!selectedItems.length||selectedItems.some(x=>x.st.due==null))throw Error('Confira os valores das rotas.');if(!await paymentPdfReady())throw Error('Biblioteca PDF indisponível.');const {doc,filename}=buildPaymentPdf({api:window.jspdf,driver,selectedItems,paymentMode:'SETTLEMENT',paymentDate:today(),reportOnly:true,statement:true,periodFrom:$('pay-statement-from').value,periodTo:$('pay-statement-to').value});doc.save(filename);}catch(e){$('pay-statement-error').textContent=e.message;}finally{b.disabled=!statementRows.length||statementRows.some(r=>payRowState(r).due==null);}};
 $('payment-print').onclick=async()=>{
  const error=$('payment-error');error.textContent='';
  const printBtn=$('payment-print');printBtn.disabled=true;
