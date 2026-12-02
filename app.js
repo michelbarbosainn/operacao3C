@@ -1604,12 +1604,13 @@ const payCurrency=v=>billingMoney(v);
 function payKey(r){return String(r.routeId);}
 function payDueDate(iso){const [y,m,d]=String(iso).split('-').map(Number);if(!y||!m||!d)return '';const target=d<=15?new Date(y,m-1,16):new Date(y,m,1);if(d>15)target.setMonth(target.getMonth()+1);while([0,6].includes(target.getDay()))target.setDate(target.getDate()+1);return `${target.getFullYear()}-${String(target.getMonth()+1).padStart(2,'0')}-${String(target.getDate()).padStart(2,'0')}`;}
 async function payLoadRecords(){const data=await rpc('pcd_payment_list');paymentRecords=new Map((data||[]).map(x=>[String(x.route_id),x]));}
-function payRowState(r){const record=paymentRecords.get(payKey(r));const paid=Number(record?.advance_paid||0),settled=Number(record?.settlement_paid||0),due=record?.locked_total==null?r.total:Number(record.locked_total);return {paid,settled,due,balance:due==null?null:Math.max(0,Math.round((due-paid-settled)*100)/100),locked:!!record?.is_settled};}
-function payStatus(r){const state=payRowState(r);if(state.balance!=null&&state.balance<=0)return 'settled';if(state.paid>0||state.settled>0)return 'partial';return 'pending';}
+function payNoBoard(r){return norm(r.routeStatus)==='NAOEMBARCOU';}
+function payRowState(r){const record=paymentRecords.get(payKey(r));const paid=Number(record?.advance_paid||0),settled=Number(record?.settlement_paid||0);if(payNoBoard(r))return {paid,settled,due:0,balance:0,locked:true};const due=record?.locked_total==null?r.total:Number(record.locked_total);return {paid,settled,due,balance:due==null?null:Math.max(0,Math.round((due-paid-settled)*100)/100),locked:!!record?.is_settled};}
+function payStatus(r){if(payNoBoard(r))return 'notboarded';const state=payRowState(r);if(state.balance!=null&&state.balance<=0)return 'settled';if(state.paid>0||state.settled>0)return 'partial';return 'pending';}
 // Resumo de quitação: usa o conjunto completo dos filtros de faturamento.
 function payAggregate(rows){
  const a={count:rows.length,freight:0,toll:0,comp:0,due:0,paid:0,settled:0,balance:0,unknown:0};
- for(const r of rows){const st=payRowState(r);for(const k of ['freight','toll','comp'])a[k]+=Number(r[k]||0);for(const k of ['due','paid','settled','balance'])a[k]+=Number(st[k]||0);if(st.due==null)a.unknown++;}
+ for(const r of rows){const st=payRowState(r);for(const k of ['freight','toll','comp'])a[k]+=payNoBoard(r)?0:Number(r[k]||0);for(const k of ['due','paid','settled','balance'])a[k]+=Number(st[k]||0);if(st.due==null)a.unknown++;}
  return a;
 }
 let payExpanded=null;
@@ -1691,7 +1692,7 @@ async function payDownloadDriver(driver,button){
 }
 // Extrato independente: somente leitura, sem seleção de rotas elegíveis.
 let statementRows=[];
-function statementSource(){return (managementBillingCache||[]).filter(r=>r.driver&&r.routeStatus!=='NÃO EMBARCOU');}
+function statementSource(){return (managementBillingCache||[]).filter(r=>r.driver);}
 function statementRender(){
  const driver=$('pay-statement-driver').value,from=$('pay-statement-from').value,to=$('pay-statement-to').value;
  const error=$('pay-statement-error');error.textContent='';
@@ -1699,7 +1700,7 @@ function statementRender(){
  const a=payAggregate(statementRows);
  payKpis($('pay-statement-summary'),[['Rotas',String(a.count)],['Total bruto',payCurrency(a.due)],['Adiantamentos pagos',payCurrency(a.paid)],['Quitações pagas',payCurrency(a.settled)],['Saldo a pagar',payCurrency(a.balance)]]);
  const root=$('pay-statement-table');root.replaceChildren();const t=document.createElement('table');t.className='payment-table';t.innerHTML='<thead><tr><th>Data rota</th><th>Plano</th><th>Cidade referência</th><th>Peso</th><th>Frete</th><th>Pedágio</th><th>Complemento</th><th>Total</th><th>Adiantamento pago</th><th>Quitação paga</th><th>Saldo a pagar</th><th>Situação</th></tr></thead>';const body=t.createTBody();
- for(const r of statementRows){const st=payRowState(r);const tr=body.insertRow();for(const v of [billingBR(r.date),r.plan,r.city,billingKg(r.weight),billingMoney(r.freight),billingMoney(r.toll),billingMoney(r.comp),st.due==null?'Pendente':payCurrency(st.due),payCurrency(st.paid),payCurrency(st.settled),st.balance==null?'Pendente':payCurrency(st.balance),st.balance==null?'Valor indefinido':st.balance===0?'Quitado':st.paid+st.settled>0?'Parcial':'Em aberto'])tr.insertCell().textContent=v;}
+ for(const r of statementRows){const st=payRowState(r);const tr=body.insertRow();for(const v of [billingBR(r.date),r.plan,r.city,billingKg(r.weight),billingMoney(payNoBoard(r)?0:r.freight),billingMoney(payNoBoard(r)?0:r.toll),billingMoney(payNoBoard(r)?0:r.comp),st.due==null?'Pendente':payCurrency(st.due),payCurrency(st.paid),payCurrency(st.settled),st.balance==null?'Pendente':payCurrency(st.balance),payNoBoard(r)?(st.paid+st.settled>0?'Não embarcou — revisar pagamento':'Não embarcou — sem frete'):st.balance==null?'Valor indefinido':st.balance===0?'Quitado':st.paid+st.settled>0?'Parcial':'Em aberto'])tr.insertCell().textContent=v;}
  root.append(t);if(!from||!to||from>to)error.textContent='Informe um período válido.';else if(!statementRows.length)error.textContent='Nenhuma rota no período.';else if(a.unknown)error.textContent='Há rotas com valores indefinidos; totais parciais. Regularize o faturamento para emitir o PDF.';
  $('pay-statement-pdf').disabled=!statementRows.length||!!a.unknown;
 }
@@ -1707,7 +1708,7 @@ $('pay-statement-open').onclick=async()=>{const b=$('pay-statement-open');b.disa
 $('pay-statement-close').onclick=()=>$('pay-statement-modal').classList.add('hidden');
 $('pay-statement-driver').onchange=()=>{const dates=statementSource().filter(r=>r.driver===$('pay-statement-driver').value).map(r=>r.date).filter(Boolean).sort();$('pay-statement-from').value=dates[0]||today();$('pay-statement-to').value=dates.at(-1)||today();statementRender();};
 for(const id of ['pay-statement-from','pay-statement-to'])$(id).onchange=statementRender;
-$('pay-statement-pdf').onclick=async()=>{const b=$('pay-statement-pdf');b.disabled=true;try{requireFinanceOwner();await payLoadRecords();statementRender();b.disabled=true;const driver=$('pay-statement-driver').value;const selectedItems=statementRows.map(r=>{const st=payRowState(r);return {r,st,amount:st.balance};});if(!selectedItems.length||selectedItems.some(x=>x.st.due==null))throw Error('Confira os valores das rotas.');if(!await paymentPdfReady())throw Error('Biblioteca PDF indisponível.');const {doc,filename}=buildPaymentPdf({api:window.jspdf,driver,selectedItems,paymentMode:'SETTLEMENT',paymentDate:today(),reportOnly:true,statement:true,periodFrom:$('pay-statement-from').value,periodTo:$('pay-statement-to').value});doc.save(filename);}catch(e){$('pay-statement-error').textContent=e.message;}finally{b.disabled=!statementRows.length||statementRows.some(r=>payRowState(r).due==null);}};
+$('pay-statement-pdf').onclick=async()=>{const b=$('pay-statement-pdf');b.disabled=true;try{requireFinanceOwner();await payLoadRecords();statementRender();b.disabled=true;const driver=$('pay-statement-driver').value;const selectedItems=statementRows.map(r=>{const st=payRowState(r);return {r:payNoBoard(r)?{...r,freight:0,toll:0,comp:0}:r,st,amount:st.balance};});if(!selectedItems.length||selectedItems.some(x=>x.st.due==null))throw Error('Confira os valores das rotas.');if(!await paymentPdfReady())throw Error('Biblioteca PDF indisponível.');const {doc,filename}=buildPaymentPdf({api:window.jspdf,driver,selectedItems,paymentMode:'SETTLEMENT',paymentDate:today(),reportOnly:true,statement:true,periodFrom:$('pay-statement-from').value,periodTo:$('pay-statement-to').value});doc.save(filename);}catch(e){$('pay-statement-error').textContent=e.message;}finally{b.disabled=!statementRows.length||statementRows.some(r=>payRowState(r).due==null);}};
 $('payment-print').onclick=async()=>{
  const error=$('payment-error');error.textContent='';
  const printBtn=$('payment-print');printBtn.disabled=true;
@@ -1982,7 +1983,7 @@ async function loadBilling(){requireFinanceOwner();
  const keep=filterFacts.map((x,i)=>(!criteria.paymentStatus||payStatus(summaryRows[i])===criteria.paymentStatus)&&(!criteria.driver||x.driver===criteria.driver)&&(!criteria.year||x.year===Number(criteria.year))&&(!criteria.month||x.month===Number(criteria.month))&&(!criteria.fortnight||(criteria.fortnight==='1'?x.day>=1&&x.day<=15:x.day>=16))&&(!criteria.profile||x.profile===criteria.profile)&&(!criteria.margin||(criteria.margin==='positive'?x.margin!=null&&x.margin>0:criteria.margin==='negative'?x.margin!=null&&x.margin<0:criteria.margin==='zero'?x.margin===0:x.margin==null)));
  const filteredResult=result.filter((_,i)=>keep[i]),filteredMeta=metadata.filter((_,i)=>keep[i]),filteredSummary=summaryRows.filter((_,i)=>keep[i]);
  topKpiUpdate('billing',[topNum(filteredSummary.length),billingMoney(filteredSummary.reduce((n,x)=>n+Number(x.revenue||0),0)),billingMoney(filteredSummary.reduce((n,x)=>n+Number(x.total||0),0)),billingMoney(filteredSummary.reduce((n,x)=>n+Number(x.margin||0),0)),topNum(filteredSummary.filter(x=>payStatus(x)==='pending').length),topNum(filteredSummary.filter(x=>payStatus(x)==='settled').length)]);
- paymentCandidates=filteredSummary;
+ paymentCandidates=filteredSummary.filter(r=>!payNoBoard(r));
  billingSummaryRender(filteredSummary);
  managementBillingCache=summaryRows.map((x,i)=>({...x,profile:filterFacts[i]?.profile||''}));
  billingPage=Math.min(Math.max(0,billingPage),Math.max(0,Math.ceil(filteredResult.length/50)-1));
@@ -2041,7 +2042,7 @@ async function loadBilling(){requireFinanceOwner();
  // Status financeiro inserido depois dos vínculos dos campos, preservando os índices internos existentes.
  const bt=$('billing-table').querySelector('table');
  if(bt){const header=bt.querySelector('thead tr');if(header){const th=document.createElement('th');th.textContent='STATUS';header.insertBefore(th,header.firstChild);}
-  bt.querySelectorAll('tbody tr').forEach((tr,i)=>{const state=payStatus(filteredSummary[pageStart+i]);const td=document.createElement('td');td.className='billing-payment-status';const dot=document.createElement('span');dot.className='payment-status-dot payment-status-'+state;const label={settled:'Liquidado',partial:'Parcialmente liquidado',pending:'Pendente de pagamento'}[state];dot.title=label;dot.setAttribute('role','img');dot.setAttribute('aria-label',label);td.append(dot,document.createTextNode(' '+label));tr.insertBefore(td,tr.firstChild);});
+  bt.querySelectorAll('tbody tr').forEach((tr,i)=>{const state=payStatus(filteredSummary[pageStart+i]);const td=document.createElement('td');td.className='billing-payment-status';const dot=document.createElement('span');dot.className='payment-status-dot payment-status-'+state;const label={settled:'Liquidado',partial:'Parcialmente liquidado',pending:'Pendente de pagamento',notboarded:'Não embarcou — sem frete'}[state];dot.title=label;dot.setAttribute('role','img');dot.setAttribute('aria-label',label);td.append(dot,document.createTextNode(' '+label));tr.insertBefore(td,tr.firstChild);});
  }
  billingPaymentFooter(filteredSummary,pageStart);billingApplyView();
  $('billing-page').textContent=`${filteredResult.length} rotas filtradas (${result.length} consolidadas no banco) · página ${billingPage+1}`;

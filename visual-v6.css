@@ -760,3 +760,5 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 @media(max-width:900px){#pay-queue-modal .cp-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .billing-view-bar{margin:10px 0;align-items:center;gap:10px}.billing-view-bar select{width:auto}.billing-payment-status{white-space:nowrap;font-size:11px}.billing-financial-view table :is(th,td):is(:nth-child(4),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(11),:nth-child(12),:nth-child(15),:nth-child(16),:nth-child(n+19):nth-child(-n+28)){display:none}.billing-financial-view table{min-width:1050px!important}.billing-financial-view .billing-payment-status{min-width:130px}
+
+.payment-status-notboarded{background:#a83d43}
