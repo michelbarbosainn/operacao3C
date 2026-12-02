@@ -839,47 +839,31 @@ function holidayBR(iso){return String(iso).split('-').reverse().join('/');}
 function holidayWeekday(iso){return new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'}).format(new Date(iso+'T12:00:00Z'));}
 function askImportHoliday(preview,count){
  return new Promise(resolve=>{
-  const modalEl=$('holiday-import-modal');
-  const expected=preview.expected_date;
-  const futureOptions=Array.isArray(preview.options)?preview.options:[];
-  // A data do próprio feriado deve estar disponível para entregas excepcionais.
-  // Mantemos os cinco dias seguintes enviados pelo banco e a sugestão do primeiro útil.
-  const options=[{date:expected,holiday:preview.holiday||'Feriado',weekend:false},...futureOptions.filter(x=>x.date!==expected)];
-  let selected=futureOptions.find(x=>!x.weekend&&!x.holiday)?.date||futureOptions[0]?.date||expected;
-  const originalSelected=()=>selected===expected;
+  const modalEl=$('holiday-import-modal'), expected=preview.expected_date;
+  const options=preview.options||[];
+  let selected=options.find(x=>x.date>=expected&&!x.weekend&&!x.holiday)?.date||expected;
   const reasonEl=$('holiday-import-reason');reasonEl.value='';
   $('holiday-import-date').textContent=holidayBR(expected)+' · '+holidayWeekday(expected);
-  $('holiday-import-name').textContent=preview.holiday||'Dia não operacional';
-  $('holiday-import-description').textContent=`${count} rota(s) desta importação estão previstas para esta data. Deseja alterar todas de uma única vez?`;
-  const finish=(value)=>{modalEl.classList.add('hidden');$('holiday-import-confirm').onclick=null;$('holiday-import-keep').onclick=null;$('holiday-import-close').onclick=null;resolve(value);};
+  $('holiday-import-name').textContent=preview.holiday||'Data sugerida';
+  $('holiday-import-description').textContent=`Escolha a data operacional das ${count} rota(s). A data de carregamento será preservada.`;
+  const finish=value=>{modalEl.classList.add('hidden');resolve(value);};
+  const custom=$('holiday-import-custom');custom.value=selected;custom.min=preview.today;custom.max=preview.max_date;
   function draw(){
-   $('holiday-import-options').innerHTML=options.map(o=>`<button type="button" class="holiday-import-option ${o.date===selected?'is-selected':''}" data-holiday-date="${esc(o.date)}"><span class="weekday">${esc(holidayWeekday(o.date))}</span><span class="day">${esc(o.date.slice(-2))}</span><span class="flag">${esc(o.holiday?'Feriado':o.weekend?'Fim sem.':'Dia útil')}</span></button>`).join('');
-   $('holiday-import-options').querySelectorAll('[data-holiday-date]').forEach(b=>b.onclick=()=>{selected=b.dataset.holidayDate;draw();});
-   const opt=options.find(x=>x.date===selected);
-   $('holiday-import-summary').textContent=selected===expected?`${count} rota(s) permanecerão em ${holidayBR(expected)} · Programação excepcional no feriado`:`${count} rota(s): ${holidayBR(expected)} → ${holidayBR(selected)}${opt?.holiday?' · '+opt.holiday:''}`;
-   $('holiday-import-confirm').textContent=selected===expected?'Confirmar programação no feriado':'Confirmar nova data';
+   $('holiday-import-options').innerHTML=options.map(o=>`<button type="button" class="holiday-import-option ${o.date===selected?'is-selected':''}" data-holiday-date="${esc(o.date)}"><span class="weekday">${esc(o.date===preview.today?'Hoje':holidayWeekday(o.date))}</span><span class="day">${esc(o.date.slice(-2))}</span><span class="flag">${esc(o.holiday?'Feriado':o.weekend?'Fim sem.':'Dia útil')}</span></button>`).join('');
+   $('holiday-import-options').querySelectorAll('[data-holiday-date]').forEach(b=>b.onclick=()=>{selected=b.dataset.holidayDate;custom.value=selected;draw();});
+   $('holiday-import-summary').textContent=`${count} rota(s) para ${holidayBR(selected)}`;
   }
-  $('holiday-import-confirm').onclick=()=>{
-   const opt=options.find(x=>x.date===selected),reason=reasonEl.value.trim();
-   if((originalSelected()||opt?.weekend||opt?.holiday)&&reason.length<10){alert('Informe justificativa de pelo menos 10 caracteres para a exceção.');return;}
-   finish({date:selected,reason});
-  };
-  $('holiday-import-keep').onclick=()=>{
-   selected=expected;
-   const reason=reasonEl.value.trim();
-   if(reason.length<10){alert('Para manter a data do feriado, informe justificativa de pelo menos 10 caracteres.');return;}
-   finish({date:expected,reason});
-  };
+  custom.onchange=()=>{selected=custom.value;draw();};
+  $('holiday-import-confirm').onclick=()=>{if(!custom.value||!custom.checkValidity()){custom.reportValidity();return;}const opt=options.find(x=>x.date===selected),reason=reasonEl.value.trim();if((opt?.holiday||opt?.weekend)&&reason.length<10){alert('Informe justificativa de pelo menos 10 caracteres.');return;}finish({date:selected,reason});};
+  $('holiday-import-keep').onclick=()=>{selected=expected;custom.value=expected;draw();};
   $('holiday-import-close').onclick=()=>finish(null);
   draw();modalEl.classList.remove('hidden');
  });
 }
 
 $('import-save').onclick=async()=>{try{const decisions=Object.fromEntries([...$('import-preview').querySelectorAll('select[data-index]')].map(s=>[Number(s.dataset.index),s.value]));const payload=pending.map((r,i)=>({...r,decision:decisions[i]||'NOVO',reprogram_reason:decisions[i]==='NAO_EMBARCOU_REPROGRAMAR'?($('import-preview').querySelector(`select[data-index=\"${i}\"]`)?.parentElement.querySelector('.v1322-reason')?.value.trim()||''):undefined}));const calendar=await rpc('pcd_v8_import_calendar_preview');
- let decision={date:calendar.expected_date,reason:''};
- if(calendar.holiday){decision=await askImportHoliday(calendar,payload.length);if(!decision)return;}
- else if(!confirm(`Confirmar importação de ${payload.length} rotas para ${holidayBR(calendar.expected_date)}?`))return;
  $('import-save').disabled=true;
+ const decision=await askImportHoliday(calendar,payload.length);if(!decision)return;
  const a=await rpc('pcd_v8_import_calendar',{p_rows:payload,p_expected_date:calendar.expected_date,p_selected_date:decision.date,p_reason:decision.reason});$('paste').value='';$('import-preview').innerHTML='';pending=[];await refreshMetrics();message(`Importação salva. Novas: ${a.new} · Reentregas: ${a.redeliveries} · Não embarcou/reprogramado: ${a.no_board_reprogrammed||0} · Duplicadas inativas: ${a.inactive_duplicates}.`);await refreshHealth();}catch(e){message(e.message,true);}finally{$('import-save').disabled=!pending.length;}};
 // V8: seleção na própria linha, com confirmação para rota adicional
 async function inlineAssign(r,cell){
