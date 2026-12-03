@@ -169,15 +169,25 @@ $('availability-search').addEventListener('input',()=>loadAvailability().catch(e
 // V13: percorre TODAS as páginas do RPC existente antes de filtrar e totalizar.
 // Não soma somente os 50 registros visíveis; não altera o banco.
 let v13Filtered=[],v13Loaded=new Set(),routeSort={index:null,dir:-1};
+// Performance V1: bounded parallel reads, preserving page order and completeness.
+async function perfMap(items, worker, concurrency=4){
+ const result=new Array(items.length);let next=0;
+ await Promise.all(Array.from({length:Math.min(concurrency,items.length)},async()=>{
+  while(next<items.length){const i=next++;result[i]=await worker(items[i]);}
+ }));return result;
+}
 async function v13FetchAll(search){
- const first=await rpc('pcd_v8_routes',{p_search:search,p_date:null,p_limit:50,p_offset:0});
- const total=Number(first.total)||0,all=[...(first.rows||[])];
- for(let offset=50;offset<total;offset+=50){
-  const part=await rpc('pcd_v8_routes',{p_search:search,p_date:null,p_limit:50,p_offset:offset});
-  if(!part||!Array.isArray(part.rows))throw Error('Consulta incompleta: não foi possível obter todas as rotas.');
-  all.push(...part.rows);
- }
- if(all.length!==total)throw Error('A consulta retornou '+all.length+' de '+total+' rotas. Atualize e tente novamente.');
+ const args={p_search:search,p_date:null,p_limit:50};
+ const first=await rpc('pcd_v8_routes',{...args,p_offset:0});
+ const total=Number(first.total)||0;
+ const offsets=Array.from({length:Math.max(0,Math.ceil(total/50)-1)},(_,i)=>(i+1)*50);
+ const parts=await perfMap(offsets,async offset=>{
+  const part=await rpc('pcd_v8_routes',{...args,p_offset:offset});
+  if(!Array.isArray(part?.rows)||Number(part.total)!==total)throw Error('Consulta alterada durante a leitura. Atualize e tente novamente.');
+  return part.rows;
+ });
+ const all=[...(first.rows||[]),...parts.flat()];
+ if(all.length!==total||new Set(all.map(r=>String(r.id))).size!==total)throw Error('Consulta incompleta ou alterada. Atualize e tente novamente.');
  return all;
 }
 function v13RenderSummary(data){
@@ -1458,21 +1468,20 @@ $('billing-toll-save').onclick=async()=>{
  finally{btn.disabled=false;}
 };
 async function billingInvoices(plans){
- const rows=[];const unique=[...new Set(plans.map(String).filter(Boolean))];
- // Consulta por plano, não por cidade da rota. A paginação evita truncar as notas.
- for(let i=0;i<unique.length;i+=20){const part=unique.slice(i,i+20);let offset=0;
+ const unique=[...new Set(plans.map(String).filter(Boolean))];
+ const chunks=Array.from({length:Math.ceil(unique.length/20)},(_,i)=>unique.slice(i*20,i*20+20));
+ const groups=await perfMap(chunks,async part=>{
+  const rows=[];let offset=0;
   while(true){const {data,error}=await db.from('pcd_v8_invoices').select('plan_number,city,invoice_number,customer_code,invoice_value').in('plan_number',part).range(offset,offset+999);
    if(error)throw Error('Não foi possível consultar todas as cidades nas notas fiscais: '+error.message);
    rows.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;
-  }
- }
- return rows;
+  }return rows;
+ });return groups.flat();
 }
 let financeParamsCache=[];
 let billingCostsCache=[];
 async function billingGetCosts(){
- const records=await rpc('pcd_billing_cost_parameters_list');
- const operating=await rpc('pcd_billing_operating_parameters_list');
+ const [records,operating]=await Promise.all([rpc('pcd_billing_cost_parameters_list'),rpc('pcd_billing_operating_parameters_list')]);
  billingCostsCache=[...(Array.isArray(records)?records:[]),...(Array.isArray(operating)?operating:[])];
  return billingCostsCache;
 }
@@ -1864,16 +1873,8 @@ async function loadBilling(){requireFinanceOwner();
  await Promise.all([financeGetParams(),billingGetCosts(),billingLoadAdditions()]);
  const search='',date=null; // Filtros financeiros aplicados após consolidação.
  // Consolidar o conjunto filtrado inteiro, não somente a página visível.
- const allRoutes=[];let routeOffset=0;let expected=0;
- // A RPC pcd_v8_routes limita p_limit a 50; usar 500 causa 'Paginação inválida'.
- // Buscar lotes válidos e manter o resumo independente da página visual.
- do{
-  const a=await rpc('pcd_v8_routes',{p_search:search,p_date:date,p_limit:50,p_offset:routeOffset});
-  expected=Number(a.total||0);const batch=a.rows||[];allRoutes.push(...batch);
-  routeOffset+=batch.length;
-  if(!batch.length)break;
- }while(routeOffset<expected);
- billingTotal=expected;const data=allRoutes;
+ const data=await v13FetchAll(search);
+ billingTotal=data.length;
  const {data:continuityRows,error:continuityError}=await db.from('pcd_route_continuities')
   .select('route_id,responsibility,action').limit(10000);
  if(continuityError)throw Error('Não foi possível consultar as regras financeiras da continuidade: '+continuityError.message);
