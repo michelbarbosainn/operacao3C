@@ -437,6 +437,19 @@ function sacRouteMatchesInvoice(route,invoice){
  return false;
 }
 // A2 preview: opt-in, conservative fallback for changes affecting list membership.
+const atomicSacEnabled=()=>localStorage.getItem('innova.atomicSac')==='1';
+const routeWrites=new Set();
+async function writeSacField(r,field,value){
+ if(atomicSacEnabled())return rpc('pcd_a32_sac_field',{p_route_id:r.id,p_field:field,p_expected:r[field]??null,p_value:value,p_route_date:r.route_date||r.loading_on});
+ return rpc('pcd_v8_sac',{p_route_id:r.id,p_status:field==='route_status'?value:routeDisplayStatus(r),p_gm:field==='gm_status'?value:r.gm_status||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
+}
+function lockRouteWrite(r,tr){
+ const key=String(r.id);if(routeWrites.has(key))return null;
+ routeWrites.add(key);
+ const controls=[...tr.querySelectorAll('select,button,input')].map(el=>[el,el.disabled]);
+ controls.forEach(([el])=>el.disabled=true);
+ return ()=>{routeWrites.delete(key);controls.forEach(([el,disabled])=>el.disabled=disabled);};
+}
 const incrementalRouteUpdates=()=>localStorage.getItem('innova.incrementalRoutes')==='1';
 let sacFilteredRows=[];
 async function reconcileSimpleRoute(which,r,tr,field,previous){
@@ -603,7 +616,7 @@ async function renderRouteQuery(which,signal){
      openContinuity(r,next==='ACTION_TRANSFERIR'?'TRANSFERIR':'CONTINUAR');
      return;
     }
-    select.disabled=true;
+    const unlock=lockRouteWrite(r,tr);if(!unlock){select.value=previous;styleStatus();return;}
     try{
      if(next==='NÃO EMBARCOU'){
       const reason=prompt('Justificativa obrigatória para NÃO EMBARCOU (ex.: motorista não compareceu):');
@@ -612,11 +625,11 @@ async function renderRouteQuery(which,signal){
       if(!confirm('Confirmar NÃO EMBARCOU? A rota será preservada no histórico, sem contabilizar frete.')){select.value=previous;styleStatus();return;}
       await rpc('pcd_v9_no_board',{p_route_id:r.id,p_reason:reason.trim()});
      }else{
-      await rpc('pcd_v8_sac',{p_route_id:r.id,p_status:next,p_gm:r.gm_status||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
+      await writeSacField(r,'route_status',next);
      }
      try{if(next==='NÃO EMBARCOU')await loadRoutes('routes');else await reconcileSimpleRoute('routes',r,tr,'route_status',previous);message('Status da rota atualizado.');}catch(e){message('Status gravado; atualização visual pendente. Atualize a tela.',true);console.warn(e);}
     }catch(e){select.value=previous;styleStatus();message(e.message,true);}
-    finally{select.disabled=!r.is_active;}
+    finally{unlock();}
    };
    statusCell.textContent='';statusCell.append(select);
   }
@@ -654,7 +667,7 @@ async function renderRouteQuery(which,signal){
    select.onchange=async()=>{
     const next=select.value,previous=routeDisplayStatus(r);
     if(next==='CONTINUAR ROTA'||next==='TRANSFERIR CARRO'){select.value=previous;styleStatus();return;}
-    select.disabled=true;
+    const unlock=lockRouteWrite(r,tr);if(!unlock){select.value=previous;styleStatus();return;}
     try{
      if(next==='NÃO EMBARCOU'){
       const reason=prompt('Justificativa obrigatória para NÃO EMBARCOU (ex.: motorista não compareceu):');
@@ -663,11 +676,11 @@ async function renderRouteQuery(which,signal){
       if(!confirm('Confirmar NÃO EMBARCOU? A rota será preservada no histórico, sem contabilizar frete.')){select.value=previous;styleStatus();return;}
       await rpc('pcd_v9_no_board',{p_route_id:r.id,p_reason:reason.trim()});
      }else{
-      await rpc('pcd_v8_sac',{p_route_id:r.id,p_status:next,p_gm:r.gm_status||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
+      await writeSacField(r,'route_status',next);
      }
      try{if(next==='NÃO EMBARCOU')await loadRoutes('sac');else await reconcileSimpleRoute('sac',r,tr,'route_status',previous);message('Status da rota atualizado.');}catch(e){message('Status gravado; atualização visual pendente. Atualize a tela.',true);console.warn(e);}
     }catch(e){select.value=previous;styleStatus();message(e.message,true);}
-    finally{select.disabled=!r.is_active;}
+    finally{unlock();}
    };
    sacStatusCell.textContent='';sacStatusCell.append(select);
    const gm=document.createElement('select');gm.className='sac-inline-select sac-gm-select';
@@ -681,12 +694,12 @@ async function renderRouteQuery(which,signal){
    gm.value=r.gm_status||'';gm.disabled=!r.is_active||status==='NÃO EMBARCOU';
    const styleGm=()=>{gm.dataset.status=gm.value;};styleGm();gm.addEventListener('input',styleGm);
    gm.onchange=async()=>{
-    const next=gm.value,previous=r.gm_status||'';gm.disabled=true;
+    const next=gm.value,previous=r.gm_status||'';const unlock=lockRouteWrite(r,tr);if(!unlock){gm.value=previous;styleGm();return;}
     try{
-     await rpc('pcd_v8_sac',{p_route_id:r.id,p_status:routeDisplayStatus(r),p_gm:next||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
+     await writeSacField(r,'gm_status',next||null);
      try{await reconcileSimpleRoute('sac',r,tr,'gm_status',previous);message('GreenMile atualizado.');}catch(e){message('GreenMile gravado; atualização visual pendente. Atualize a tela.',true);console.warn(e);}
     }catch(e){gm.value=previous;styleGm();message(e.message,true);}
-    finally{gm.disabled=!r.is_active||status==='NÃO EMBARCOU';}
+    finally{unlock();}
    };
    gmCell.textContent='';gmCell.append(gm);
   }
