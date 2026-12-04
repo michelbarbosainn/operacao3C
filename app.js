@@ -7,7 +7,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function norm(s){return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
 function today(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});}
 function table(head,data){return '<table><thead><tr>'+head.map(x=>`<th>${esc(x)}</th>`).join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+r.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';}
-async function rpc(fn,args={}){const {data,error}=await db.rpc(fn,args);if(error)throw Error(error.message);return data;}
+async function rpc(fn,args={},signal){let query=db.rpc(fn,args);if(signal)query=query.abortSignal(signal);const {data,error}=await query;if(error)throw Error(error.message);return data;}
 // V13.18: restaura a sessão antes de carregar dados operacionais.
 // Uma falha temporária de RPC não deve devolver o usuário autenticado à tela de login.
 let loginTransition=false;
@@ -176,13 +176,13 @@ async function perfMap(items, worker, concurrency=4){
   while(next<items.length){const i=next++;result[i]=await worker(items[i]);}
  }));return result;
 }
-async function v13FetchAll(search){
+async function v13FetchAll(search,signal){
  const args={p_search:search,p_date:null,p_limit:50};
- const first=await rpc('pcd_v8_routes',{...args,p_offset:0});
+ const first=await rpc('pcd_v8_routes',{...args,p_offset:0},signal);
  const total=Number(first.total)||0;
  const offsets=Array.from({length:Math.max(0,Math.ceil(total/50)-1)},(_,i)=>(i+1)*50);
  const parts=await perfMap(offsets,async offset=>{
-  const part=await rpc('pcd_v8_routes',{...args,p_offset:offset});
+  const part=await rpc('pcd_v8_routes',{...args,p_offset:offset},signal);
   if(!Array.isArray(part?.rows)||Number(part.total)!==total)throw Error('Consulta alterada durante a leitura. Atualize e tente novamente.');
   return part.rows;
  });
@@ -466,14 +466,24 @@ async function reconcileSimpleRoute(which,r,tr,field,previous){
  $('sac-summary')?.querySelectorAll('.v13-card strong').forEach((el,i)=>{if(i<vals.length)el.textContent=topNum(vals[i]);});
  }
 }
+const routeReadControllers={};
 async function loadRoutes(which){
+ routeReadControllers[which]?.abort();
+ const controller=new AbortController();
+ routeReadControllers[which]=controller;
+ if(which==='sac')++sacOccurrenceQueryVersion;
+ try{await renderRouteQuery(which,controller.signal);}
+ catch(e){if(!controller.signal.aborted)throw e;}
+}
+async function renderRouteQuery(which,signal){
  const prefix=which==='sac'?'sac':'route';
  const search=$(prefix+'-search').value.trim();
  const profileFilter=$(prefix+'-profile')?.value||'';
  let a,data;
  if(which==='routes'){
   const routeDate=$('route-date').value,requestDate=$('route-request-date').value,driver=norm($('route-driver').value);
-  const all=await v13FetchAll(search);
+  const all=await v13FetchAll(search,signal);
+  if(signal.aborted)return;
   const selectedStatuses=selectedRouteStatuses();
   const filtered=all.filter(r=>(!routeDate||String(r.route_date||'').slice(0,10)===routeDate)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
   totals.routes=filtered.length;v13Filtered=sortRouteRows(filtered);v13RenderSummary(filtered);
@@ -484,7 +494,9 @@ async function loadRoutes(which){
   const routeDate=$('sac-date').value,requestDate=$('sac-request-date').value,driver=norm($('sac-driver').value);
   const selectedStatuses=selectedSACStatuses();
   const invoice=await sacFindInvoicePlans($('sac-invoice')?.value);
-  const all=await v13FetchAll(search);
+  if(signal.aborted)return;
+  const all=await v13FetchAll(search,signal);
+  if(signal.aborted)return;
   const filtered=all.filter(r=>sacRouteMatchesInvoice(r,invoice)&&(!routeDate||String(r.route_date||'').slice(0,10)===routeDate)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
   totals.sac=filtered.length;sacFilteredRows=filtered;
   const countStatus=name=>filtered.filter(r=>routeDisplayStatus(r)===name).length;
@@ -506,6 +518,7 @@ async function loadRoutes(which){
    continuityColors=new Map((flags||[]).map(x=>[Number(x.route_id),x.responsibility]));
   }catch(e){console.warn('Cores de continuidade indisponíveis:',e.message);}
  }
+ if(signal.aborted)return;
  const loadedIds=new Set((loadingStates||[]).filter(x=>x.is_loaded).map(x=>Number(x.route_id)));
  if(which==='routes')for(const id of loadedIds)v13Loaded.add(id);
  if(which==='routes')window.innovaVisibleLoadedIds=loadedIds;
@@ -683,6 +696,7 @@ async function loadRoutes(which){
   // Consulta em lote, limitada aos IDs da pagina. A RPC nao retorna dados financeiros.
   try{
    const gmRows=await rpc('pcd_gm_v1344_get',{p_route_ids:data.map(r=>Number(r.id))});
+   if(signal.aborted)return;
    const gmById=new Map((gmRows||[]).map(x=>[Number(x.route_id),x]));
    target.querySelectorAll('tbody tr').forEach((tr,i)=>{
     const r=data[i], cell=tr.children[15], rec=gmById.get(Number(r.id));
@@ -711,7 +725,7 @@ async function loadRoutes(which){
     };
     cell.textContent='';cell.append(btn);
    });
-  }catch(e){console.warn('GreenMile nao disponivel:',e.message);}
+  }catch(e){if(signal.aborted)return;console.warn('GreenMile nao disponivel:',e.message);}
  }
  // Atualizar apenas a coluna visivel; sem gravacao no Supabase.
  // No SAC, executar apos reordenar as colunas (abaixo).
@@ -733,12 +747,12 @@ async function loadRoutes(which){
   const jobs=data.map((r,i)=>({r,tr:target.querySelectorAll('tbody tr')[i]}));
   let cursor=0;
   const worker=async()=>{
-   while(cursor<jobs.length){
+   while(!signal.aborted&&cursor<jobs.length){
     const {r,tr}=jobs[cursor++];
     if(!tr||!r.plan_number)continue;
     try{
      const occurrences=await rpc('pcd_v9_list_occurrences',{p_plan:r.plan_number});
-     if(!tr.isConnected||!Array.isArray(occurrences)||!occurrences.length)continue;
+     if(signal.aborted||!tr.isConnected||!Array.isArray(occurrences)||!occurrences.length)continue;
      const cell=tr.children[0],wrap=cell.querySelector('.plan-whatsapp-wrap')||cell;
      const indicator=document.createElement('button');indicator.type='button';
      const open=occurrences.filter(o=>o.status!=='ENCERRADA'&&o.status!=='CANCELADA').length;
