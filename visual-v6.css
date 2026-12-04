@@ -762,3 +762,11 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 .billing-view-bar{margin:10px 0;align-items:center;gap:10px}.billing-view-bar select{width:auto}.billing-payment-status{white-space:nowrap;font-size:11px}.billing-financial-view table :is(th,td):is(:nth-child(4),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(11),:nth-child(12),:nth-child(15),:nth-child(16),:nth-child(n+19):nth-child(-n+28)){display:none}.billing-financial-view table{min-width:1050px!important}.billing-financial-view .billing-payment-status{min-width:130px}
 
 .payment-status-notboarded{background:#a83d43}
+
+/* Estabilidade A1: somente Programação e SAC. */
+#route-table table.stable-route-grid,#sac-table table.stable-route-grid{table-layout:fixed;width:100%;min-width:1685px}
+#sac-table table.stable-route-grid{min-width:1795px}
+#route-table.v13-hide-complement col.route-complement-col{visibility:collapse}
+#route-table .stable-route-grid td,#sac-table .stable-route-grid td{overflow:hidden;text-overflow:ellipsis}
+#route-table .stable-route-grid .sac-inline-select,#sac-table .stable-route-grid .sac-inline-select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+#route-table .stable-route-grid .driver-picker-trigger{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
