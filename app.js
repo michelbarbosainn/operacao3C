@@ -480,7 +480,15 @@ async function loadRoutes(which){
  if(which==='routes')for(const id of loadedIds)v13Loaded.add(id);
  if(which==='routes')window.innovaVisibleLoadedIds=loadedIds;
  if(which==='routes')window.innovaVisibleProgramRows=data.map(r=>({...r}));
+ const scrollSnapshot={left:target.scrollLeft,top:target.scrollTop};
  target.innerHTML=table(headers,data.map(r=>which==='routes'?[r.plan_number,routeComplement(r),brDate(r.route_date),brDate(r.loading_on),r.loading_time||'—',r.city,r.gross_weight,r.merchandise_value,r.delivery_count,r.vehicle_profile,r.driver_name,r.plate,routeDisplayStatus(r),'',r.gm_status]:[r.plan_number,r.complement,brDate(r.request_date),brDate(r.route_date),brDate(r.loading_on),r.loading_time||'—',r.city,r.vehicle_profile,r.gross_weight,r.delivery_count,r.merchandise_value,r.driver_name,r.plate,routeDisplayStatus(r),r.gm_status,'—']));
+ // Fixed column geometry follows the final visual order (SAC is reordered below).
+ const grid=target.querySelector('table');
+ const widths=which==='routes'?[155,95,100,100,85,145,85,115,85,90,165,100,155,90,135]:[145,110,145,90,85,85,100,115,165,100,155,155,100,100,100,85];
+ const columns=document.createElement('colgroup');
+ widths.forEach((width,index)=>{const col=document.createElement('col');col.style.width=width+'px';if(which==='routes'&&index===1)col.className='route-complement-col';columns.append(col);});
+ grid.prepend(columns);
+ grid.classList.add('stable-route-grid');
  closeComplementPopup();
  if(which==='routes'){
   target.querySelectorAll('thead th').forEach((th,i)=>{th.classList.add('route-sortable');th.tabIndex=0;th.setAttribute('role','button');th.title='Ordenar por esta coluna';const arrow=document.createElement('span');arrow.className='route-sort-arrow';arrow.textContent=routeSort.index===i?(routeSort.dir===-1?' ▼':' ▲'):' ↕';th.append(arrow);const change=()=>{routeSort={index:i,dir:routeSort.index===i?-routeSort.dir:-1};pages.routes=0;loadRoutes('routes').catch(e=>message(e.message,true));};th.onclick=change;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();change();}};});
@@ -720,6 +728,7 @@ async function loadRoutes(which){
   };
   void Promise.all(Array.from({length:Math.min(4,jobs.length)},()=>worker()));
  }
+ target.scrollLeft=scrollSnapshot.left;target.scrollTop=scrollSnapshot.top;
  $(prefix+'-page').textContent=`${a.total} rotas · página ${pages[which]+1}`;
  $(prefix+'-prev').disabled=pages[which]===0;$(prefix+'-next').disabled=(pages[which]+1)*50>=a.total;
 }
