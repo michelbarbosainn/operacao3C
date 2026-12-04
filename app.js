@@ -436,6 +436,36 @@ function sacRouteMatchesInvoice(route,invoice){
  if(typeof operationalInvoiceNumbers==='function'&&operationalInvoiceNumbers(plan).includes(invoice.number))return true;
  return false;
 }
+// A2 preview: opt-in, conservative fallback for changes affecting list membership.
+const incrementalRouteUpdates=()=>localStorage.getItem('innova.incrementalRoutes')==='1';
+let sacFilteredRows=[];
+async function reconcileSimpleRoute(which,r,tr,field,previous){
+ const fallback=()=>loadRoutes(which);
+ if(!incrementalRouteUpdates()||!tr.isConnected||previous==='NÃO EMBARCOU'||routeDisplayStatus(r)==='NÃO EMBARCOU')return fallback();
+ if(field==='route_status'&&(which==='routes'?selectedRouteStatuses():selectedSACStatuses()).length)return fallback();
+ if(which==='routes'&&[12,14].includes(routeSort.index))return fallback();
+ const result=await rpc('pcd_v8_routes',{p_search:String(r.plan_number),p_date:r.route_date,p_limit:50,p_offset:0});
+ const saved=result?.rows?.find(x=>String(x.id)===String(r.id));
+ if(!saved||!tr.isConnected)return fallback();
+ const keys=['driver_id','driver_name','plate','route_date','is_active','plan_number','delivery_count','gross_weight','merchandise_value','vehicle_profile','city','complement','loading_on','loading_time','request_date','parent_route_id'];
+ if(keys.some(k=>String(saved[k]??'')!==String(r[k]??''))||['NÃO EMBARCOU','CONTINUAR ROTA','TRANSFERIR CARRO'].includes(routeDisplayStatus(saved)))return fallback();
+ if(field==='gm_status'&&routeDisplayStatus(saved)!==routeDisplayStatus(r))return fallback();
+ if(field==='route_status'&&saved.gm_status!==r.gm_status)return fallback();
+ Object.assign(r,saved);
+ const statusControl=tr.querySelector('.sac-status-select');
+ if(statusControl){statusControl.value=routeDisplayStatus(r);statusControl.dispatchEvent(new Event('input'));}
+ const gmControl=tr.querySelector('.sac-gm-select');
+ if(gmControl){gmControl.value=r.gm_status||'';gmControl.dispatchEvent(new Event('input'));}
+ if(which==='routes'){
+ const visible=window.innovaVisibleProgramRows?.find(x=>String(x.id)===String(r.id));if(visible)Object.assign(visible,saved);
+ v13RenderSummary(v13Filtered);
+ }else{
+ const count=name=>sacFilteredRows.filter(x=>routeDisplayStatus(x)===name).length;
+ const vals=[sacFilteredRows.length,count('EM ROTA'),count('CONCLUÍDO'),count('NÃO EMBARCOU'),sacFilteredRows.reduce((n,x)=>n+(Number(x.delivery_count)||0),0)];
+ topKpiUpdate('sac',[...vals.map(topNum),topKpiCache.get('sac')?.[5]??'—']);
+ $('sac-summary')?.querySelectorAll('.v13-card strong').forEach((el,i)=>{if(i<vals.length)el.textContent=topNum(vals[i]);});
+ }
+}
 async function loadRoutes(which){
  const prefix=which==='sac'?'sac':'route';
  const search=$(prefix+'-search').value.trim();
@@ -456,7 +486,7 @@ async function loadRoutes(which){
   const invoice=await sacFindInvoicePlans($('sac-invoice')?.value);
   const all=await v13FetchAll(search);
   const filtered=all.filter(r=>sacRouteMatchesInvoice(r,invoice)&&(!routeDate||String(r.route_date||'').slice(0,10)===routeDate)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
-  totals.sac=filtered.length;
+  totals.sac=filtered.length;sacFilteredRows=filtered;
   const countStatus=name=>filtered.filter(r=>routeDisplayStatus(r)===name).length;
   const sacCards=[['Rotas acompanhadas',filtered.length],['Em rota',countStatus('EM ROTA')],['Concluídas',countStatus('CONCLUÍDO')],['Não embarcaram',countStatus('NÃO EMBARCOU')],['Entregas previstas',filtered.reduce((n,r)=>n+(Number(r.delivery_count)||0),0)],['Ocorrências','—']];
   topKpiUpdate('sac',sacCards.map(x=>x[0]==='Ocorrências'?'—':topNum(x[1])));
@@ -550,7 +580,7 @@ async function loadRoutes(which){
    };
    styleStatus();select.addEventListener('input',styleStatus);
    select.onchange=async()=>{
-    const next=select.value,previous=status;
+    const next=select.value,previous=routeDisplayStatus(r);
     if(next==='CONTINUAR ROTA'||next==='TRANSFERIR CARRO'){select.value=previous;styleStatus();return;}
     if(next==='ACTION_CONTINUAR'||next==='ACTION_TRANSFERIR'){
      select.value=previous;styleStatus();
@@ -571,7 +601,7 @@ async function loadRoutes(which){
      }else{
       await rpc('pcd_v8_sac',{p_route_id:r.id,p_status:next,p_gm:r.gm_status||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
      }
-     await loadRoutes('routes');message('Status da rota atualizado.');
+     try{if(next==='NÃO EMBARCOU')await loadRoutes('routes');else await reconcileSimpleRoute('routes',r,tr,'route_status',previous);message('Status da rota atualizado.');}catch(e){message('Status gravado; atualização visual pendente. Atualize a tela.',true);console.warn(e);}
     }catch(e){select.value=previous;styleStatus();message(e.message,true);}
     finally{select.disabled=!r.is_active;}
    };
@@ -609,20 +639,20 @@ async function loadRoutes(which){
     if(select.value==='CONTINUAR ROTA')select.title=responsibility==='TRANSPORTADORA'?'Continuidade por custo INNOVA (sem receita adicional)':responsibility==='CLIENTE_AUTORIZADO'?'Continuidade autorizada pelo cliente (com receita adicional)':'Responsabilidade financeira não identificada';
    };styleStatus();select.addEventListener('input',styleStatus);
    select.onchange=async()=>{
-    const next=select.value,previous=status;
+    const next=select.value,previous=routeDisplayStatus(r);
     if(next==='CONTINUAR ROTA'||next==='TRANSFERIR CARRO'){select.value=previous;styleStatus();return;}
     select.disabled=true;
     try{
      if(next==='NÃO EMBARCOU'){
       const reason=prompt('Justificativa obrigatória para NÃO EMBARCOU (ex.: motorista não compareceu):');
-      if(reason===null){select.value=previous;return;}
+      if(reason===null){select.value=previous;styleStatus();return;}
       if(!reason.trim())throw Error('Informe uma justificativa para NÃO EMBARCOU.');
-      if(!confirm('Confirmar NÃO EMBARCOU? A rota será preservada no histórico, sem contabilizar frete.')){select.value=previous;return;}
+      if(!confirm('Confirmar NÃO EMBARCOU? A rota será preservada no histórico, sem contabilizar frete.')){select.value=previous;styleStatus();return;}
       await rpc('pcd_v9_no_board',{p_route_id:r.id,p_reason:reason.trim()});
      }else{
       await rpc('pcd_v8_sac',{p_route_id:r.id,p_status:next,p_gm:r.gm_status||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
      }
-     await loadRoutes('sac');message('Status da rota atualizado.');
+     try{if(next==='NÃO EMBARCOU')await loadRoutes('sac');else await reconcileSimpleRoute('sac',r,tr,'route_status',previous);message('Status da rota atualizado.');}catch(e){message('Status gravado; atualização visual pendente. Atualize a tela.',true);console.warn(e);}
     }catch(e){select.value=previous;styleStatus();message(e.message,true);}
     finally{select.disabled=!r.is_active;}
    };
@@ -640,8 +670,8 @@ async function loadRoutes(which){
    gm.onchange=async()=>{
     const next=gm.value,previous=r.gm_status||'';gm.disabled=true;
     try{
-     await rpc('pcd_v8_sac',{p_route_id:r.id,p_status:status==='EMPLACAR'?'EMPLACAR':status,p_gm:next||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
-     await loadRoutes('sac');message('GreenMile atualizado.');
+     await rpc('pcd_v8_sac',{p_route_id:r.id,p_status:routeDisplayStatus(r),p_gm:next||null,p_notes:r.sac_notes||'',p_route_date:r.route_date||r.loading_on});
+     try{await reconcileSimpleRoute('sac',r,tr,'gm_status',previous);message('GreenMile atualizado.');}catch(e){message('GreenMile gravado; atualização visual pendente. Atualize a tela.',true);console.warn(e);}
     }catch(e){gm.value=previous;styleGm();message(e.message,true);}
     finally{gm.disabled=!r.is_active||status==='NÃO EMBARCOU';}
    };
