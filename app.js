@@ -201,12 +201,17 @@ function v13RenderSummary(data){
 }
 function selectedRouteStatuses(){return [...document.querySelectorAll('#route-status-menu input[type="checkbox"]:checked')].map(x=>x.value);}
 function updateRouteStatusLabel(){const a=selectedRouteStatuses();$('route-status-label').textContent=a.length?a.join(', '):'Todos os status';}
-document.querySelectorAll('#route-status-menu input[type="checkbox"]').forEach(x=>x.addEventListener('change',()=>{updateRouteStatusLabel();pages.routes=0;loadRoutes('routes').catch(e=>message(e.message,true));}));
-$('route-status-clear').onclick=()=>{document.querySelectorAll('#route-status-menu input[type="checkbox"]').forEach(x=>x.checked=false);updateRouteStatusLabel();pages.routes=0;loadRoutes('routes').catch(e=>message(e.message,true));};
+const routeFilterTimers={};
+function scheduleRouteFilter(which){
+ clearTimeout(routeFilterTimers[which]);
+ routeFilterTimers[which]=setTimeout(()=>{pages[which]=0;loadRoutes(which).catch(e=>message(e.message,true));},250);
+}
+document.querySelectorAll('#route-status-menu input[type="checkbox"]').forEach(x=>x.addEventListener('change',()=>{updateRouteStatusLabel();scheduleRouteFilter('routes');}));
+$('route-status-clear').onclick=()=>{document.querySelectorAll('#route-status-menu input[type="checkbox"]').forEach(x=>x.checked=false);updateRouteStatusLabel();scheduleRouteFilter('routes');};
 function selectedSACStatuses(){return [...document.querySelectorAll('#sac-status-menu input[type="checkbox"]:checked')].map(x=>x.value);}
 function updateSACStatusLabel(){const a=selectedSACStatuses();$('sac-status-label').textContent=a.length?a.join(', '):'Todos os status';}
-document.querySelectorAll('#sac-status-menu input[type="checkbox"]').forEach(x=>x.addEventListener('change',()=>{updateSACStatusLabel();pages.sac=0;loadRoutes('sac').catch(e=>message(e.message,true));}));
-$('sac-status-clear').onclick=()=>{document.querySelectorAll('#sac-status-menu input[type="checkbox"]').forEach(x=>x.checked=false);updateSACStatusLabel();pages.sac=0;loadRoutes('sac').catch(e=>message(e.message,true));};
+document.querySelectorAll('#sac-status-menu input[type="checkbox"]').forEach(x=>x.addEventListener('change',()=>{updateSACStatusLabel();scheduleRouteFilter('sac');}));
+$('sac-status-clear').onclick=()=>{document.querySelectorAll('#sac-status-menu input[type="checkbox"]').forEach(x=>x.checked=false);updateSACStatusLabel();scheduleRouteFilter('sac');};
 // Remover apenas a data ISO indevidamente concatenada ao complemento pelo backend.
 // Não inferir complemento a partir da data da solicitação.
 function routeComplement(r){const raw=String(r.complement??'').trim();return raw.replace(/(?:\s*[·|;,]\s*|\s+)\d{4}-\d{2}-\d{2}\s*$/,'').replace(/^\d{4}-\d{2}-\d{2}$/,'').trim()||'—';}
