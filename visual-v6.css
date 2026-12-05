@@ -798,3 +798,28 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  :is(#route-table,#sac-table) .stable-route-grid :is(button,select){max-width:100%;white-space:normal;min-height:44px}
  :is(#route-table,#sac-table) .stable-route-grid .plan-whatsapp-wrap{flex-wrap:wrap}
 }
+
+.mobile-nav-trigger,.mobile-nav-shade{display:none}
+@media(max-width:740px){
+ body .top,body.sidebar-collapsed .top{padding-left:10px!important;gap:8px}
+ body .top:before{left:12px!important}
+ body .shell,body.sidebar-collapsed .shell{margin-left:0!important;padding-left:10px!important;padding-right:10px!important;min-width:0}
+ body .footer{margin-left:0!important}
+ .mobile-nav-trigger{display:block;flex:0 0 44px;min-height:44px;background:#ffffff18;color:white;border:1px solid #ffffff30;border-radius:8px}
+ body #main-sidebar{visibility:hidden;transform:translateX(-105%);width:min(280px,85vw)!important;overflow-y:auto;z-index:30;transition:transform .18s ease,visibility .18s}
+ body.mobile-nav-open #main-sidebar{visibility:visible;transform:translateX(0)}
+ body #main-sidebar .nav-label{display:inline!important}
+ body #main-sidebar .sidebar-nav button{justify-content:flex-start!important;min-height:44px}
+ body #main-sidebar #sidebar-toggle{display:none!important}
+ body.mobile-nav-open .mobile-nav-shade{display:block;position:fixed;inset:0;background:#041c3970;border:0;border-radius:0;z-index:29}
+ .top .top-operation{min-width:0;flex:1}
+ .top .top-operation-title{font-size:12px;white-space:normal}
+ .top .user-email{display:none}
+ :is(#panel-routes,#panel-sac) .route-compact-filters{align-items:start!important}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div{width:100%!important;max-width:100%;min-width:0!important}
+ :is(#panel-routes,#panel-sac) .route-compact-filters :is(input:not([type=checkbox]),select){width:100%!important;max-width:100%!important;min-width:0!important;height:44px!important;font-size:16px!important}
+ #panel-sac .route-compact-filters:not(.mobile-filters-open)>div:nth-child(2){display:block}
+ :is(#panel-routes,#panel-sac) .route-compact-filters:not(.mobile-filters-open)>div:first-child{grid-column:1/-1}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div:last-child{grid-column:1/-1}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div:last-child button{width:100%}
+}
