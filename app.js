@@ -1376,12 +1376,20 @@ function gmailRenderWarnings(issues=[],errors=[]){
 function gmailRenderPreview(r){
  $('gmail-new').textContent=r.new_rows??'—';$('gmail-existing').textContent=r.existing_rows??'—';$('gmail-files').textContent=r.files_matched??'—';$('gmail-issues').textContent=r.issues?.length??'—';
  const rows=(r.files||[]).map(x=>[x.filename,x.rows]);
- $('gmail-operation-results').innerHTML=table(['Anexo','Notas'],rows);
+ const root=$('gmail-operation-results');root.replaceChildren();
+ const details=document.createElement('details');details.style.cssText='margin:8px 0;min-width:0;max-width:100%';
+ const summary=document.createElement('summary');summary.style.cssText='cursor:pointer;padding:10px 0;font-weight:600;overflow-wrap:anywhere';summary.textContent='Anexos analisados ('+rows.length+') — ver detalhes';details.append(summary);
+ const content=document.createElement('div');content.innerHTML=table(['Anexo','Notas'],rows);details.append(content);root.append(details);
+ const t=content.querySelector('table');if(t){const cols=document.createElement('colgroup');for(const w of ['78%','22%']){const col=document.createElement('col');col.style.width=w;cols.append(col);}t.prepend(cols);}
+ const noNew=Number(r.new_rows)===0;
+ $('gmail-new').style.color=noNew?'#15803d':'';
+ $('gmail-apply').textContent=noNew?'Atualizar existentes':'Importar notas';
+ const hint=document.createElement('p');hint.className='note';hint.style.cssText='white-space:normal;overflow-wrap:anywhere;margin:8px 0';hint.textContent=noNew?'Nenhuma nota nova. A atualização de dados fiscais existentes continua disponível, respeitando o histórico de anexos processados.':'Notas novas disponíveis para importação.';root.prepend(hint);
  gmailRenderWarnings(r.issues||[]);
  gmailPreviewReady=Boolean(r.mode==='SIMULACAO_SEM_GRAVACAO'&&(r.files||[]).some(x=>Number(x.rows)>0));
  gmailStatus(`Simulação: ${r.new_rows??0} novas, ${r.existing_rows??0} existentes, ${r.duplicate_rows_in_files??0} repetidas. ${gmailPreviewReady?(r.issues?.length?'Importação com ressalvas: somente notas válidas.':'Pronto para confirmar.'):'Importação bloqueada.'}`);
 }
-$('gmail-simulate').onclick=async()=>{try{gmailBusySet(true);gmailPreviewReady=false;gmailStatus('Consultando Gmail e comparando notas...');const r=await gmailAdmin('SIMULAR');gmailRenderPreview(r);}catch(e){gmailStatus('Erro: '+e.message);message(e.message,true);}finally{gmailBusySet(false);}};
+$('gmail-simulate').onclick=async()=>{try{gmailBusySet(true);gmailPreviewReady=false;$('gmail-apply').textContent='Importar notas';$('gmail-new').style.color='';gmailStatus('Consultando Gmail e comparando notas...');const r=await gmailAdmin('SIMULAR');gmailRenderPreview(r);}catch(e){gmailStatus('Erro: '+e.message);message(e.message,true);}finally{gmailBusySet(false);}};
 $('gmail-apply').onclick=async()=>{
  if(!gmailPreviewReady||gmailBusy)return;
  if(!confirm('IMPORTAÇÃO REAL: inserir notas novas e atualizar dados fiscais das existentes? Confirme que possui backup e não há outra importação em andamento.'))return;
