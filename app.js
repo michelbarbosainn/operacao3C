@@ -793,7 +793,8 @@ async function renderRouteQuery(which,signal){
  // Mobile B1: mantém os mesmos elementos e eventos da tabela.
  const mobileHeaders=[...target.querySelectorAll('thead th')].map(th=>th.textContent.replace(/[↕▼▲]/g,'').trim());
  target.querySelectorAll('tbody tr').forEach(tr=>{
-  [...tr.children].forEach((td,i)=>td.dataset.mobileLabel=mobileHeaders[i]||'');
+  const primary=new Set(['Plano','Data rota','Cidade','Motorista','Status rota','GreenMile']);
+  [...tr.children].forEach((td,i)=>{const label=mobileHeaders[i]||'';td.dataset.mobileLabel=label;td.classList.toggle('mobile-primary-field',primary.has(label));});
   const toggle=document.createElement('button');toggle.type='button';toggle.className='mobile-route-toggle';toggle.textContent='Ver detalhes';toggle.setAttribute('aria-expanded','false');
   toggle.onclick=()=>{const open=tr.classList.toggle('mobile-route-expanded');toggle.textContent=open?'Recolher detalhes':'Ver detalhes';toggle.setAttribute('aria-expanded',String(open));};
   tr.children[0]?.append(toggle);
