@@ -770,3 +770,31 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 #route-table .stable-route-grid td,#sac-table .stable-route-grid td{overflow:hidden;text-overflow:ellipsis}
 #route-table .stable-route-grid .sac-inline-select,#sac-table .stable-route-grid .sac-inline-select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 #route-table .stable-route-grid .driver-picker-trigger{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* B1: mobile-only presentation, original table cells and handlers retained */
+.mobile-route-toggle,.mobile-filter-toggle{display:none}
+@media(max-width:740px){
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis .stat,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis .stat{min-height:0;padding:8px;min-width:0}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis .kpi-icon,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis .kpi-icon{display:none}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis strong,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis strong{font-size:clamp(13px,3.6vw,20px);overflow-wrap:anywhere}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis .muted,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis .muted{font-size:10px;white-space:normal}
+ :is(#panel-routes,#panel-sac) .mobile-filter-toggle{display:block;margin:8px 0;min-height:44px}
+ :is(#panel-routes,#panel-sac) .route-compact-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;min-width:0}
+ :is(#panel-routes,#panel-sac) .route-compact-filters:not(.mobile-filters-open)>div:not(:first-child):not(:last-child){display:none}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div{min-width:0}
+ :is(#panel-routes,#panel-sac) .route-compact-filters :is(input,select,button){max-width:100%;min-width:0;box-sizing:border-box;min-height:44px}
+ :is(#panel-routes,#panel-sac) .route-compact-filters input{width:100%}
+ :is(#route-table,#sac-table){overflow:visible!important;max-height:none!important;min-width:0}
+ :is(#route-table,#sac-table) table.stable-route-grid{display:block;width:100%!important;min-width:0!important;max-width:100%;border:0}
+ :is(#route-table,#sac-table) .stable-route-grid :is(colgroup,thead){display:none}
+ :is(#route-table,#sac-table) .stable-route-grid tbody{display:grid;gap:8px}
+ :is(#route-table,#sac-table) .stable-route-grid tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;border:1px solid #dce6ef;border-radius:12px;background:white;padding:10px;min-width:0}
+ :is(#route-table,#sac-table) .stable-route-grid tbody td{display:block!important;position:static!important;width:auto!important;min-width:0!important;max-width:100%;height:auto!important;padding:4px 0!important;border:0!important;background:transparent!important;white-space:normal!important;overflow-wrap:anywhere;overflow:visible;text-align:left!important}
+ :is(#route-table,#sac-table) .stable-route-grid td:not(:first-child)::before{content:attr(data-mobile-label);display:block;font-size:10px;color:#607a90;margin-bottom:3px}
+ :is(#route-table,#sac-table) .stable-route-grid td:first-child{grid-column:1/-1;font-weight:600;color:#102e50}
+ #route-table .stable-route-grid tr:not(.mobile-route-expanded)>td:not(:is(:nth-child(1),:nth-child(3),:nth-child(6),:nth-child(11),:nth-child(13))),#sac-table .stable-route-grid tr:not(.mobile-route-expanded)>td:not(:is(:nth-child(1),:nth-child(3),:nth-child(9),:nth-child(11),:nth-child(12),:nth-child(14))){display:none!important}
+ :is(#route-table,#sac-table) .stable-route-grid .mobile-route-toggle{display:block;margin-top:5px;background:#edf3f9;color:#0c477e;border:0;border-radius:6px;padding:6px 10px;font-size:12px;min-height:44px}
+ :is(#route-table,#sac-table) .stable-route-grid :is(button,select){max-width:100%;white-space:normal;min-height:44px}
+ :is(#route-table,#sac-table) .stable-route-grid .plan-whatsapp-wrap{flex-wrap:wrap}
+}
