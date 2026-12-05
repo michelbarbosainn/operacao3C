@@ -1362,11 +1362,22 @@ async function gmailAdmin(action){
 }
 function gmailBusySet(v){gmailBusy=v;for(const id of ['gmail-simulate','gmail-history'])$(id).disabled=v;$('gmail-apply').disabled=v||!gmailPreviewReady;}
 function gmailStatus(t){$('gmail-operation-status').textContent=t;}
+function gmailRenderWarnings(issues=[],errors=[]){
+ const root=$('gmail-operation-results');
+ for(const [title,items] of [['Ressalvas de leitura',issues],['Erros de gravação',errors]]){
+  if(!items.length)continue;
+  const panel=document.createElement('section');panel.className='note';panel.style.cssText='margin-top:12px;min-width:0;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere';
+  const heading=document.createElement('strong');heading.textContent=title+' ('+items.length+')';panel.append(heading);
+  for(const item of items){const p=document.createElement('p');p.style.cssText='margin:8px 0 0;white-space:normal;overflow-wrap:anywhere';p.textContent=String(item);panel.append(p);}
+  root.append(panel);
+ }
+ const t=root.querySelector('table');if(t){t.style.cssText='width:100%;min-width:0;table-layout:fixed';for(const cell of t.querySelectorAll('th,td'))cell.style.cssText='white-space:normal;overflow-wrap:anywhere;font-size:13px;padding:8px';}
+}
 function gmailRenderPreview(r){
  $('gmail-new').textContent=r.new_rows??'—';$('gmail-existing').textContent=r.existing_rows??'—';$('gmail-files').textContent=r.files_matched??'—';$('gmail-issues').textContent=r.issues?.length??'—';
  const rows=(r.files||[]).map(x=>[x.filename,x.rows]);
  $('gmail-operation-results').innerHTML=table(['Anexo','Notas'],rows);
- if(r.issues?.length){const p=document.createElement('p');p.className='note';p.textContent='Inconsistências: '+r.issues.join(' | ');$('gmail-operation-results').prepend(p);}
+ gmailRenderWarnings(r.issues||[]);
  gmailPreviewReady=Boolean(r.mode==='SIMULACAO_SEM_GRAVACAO'&&(r.files||[]).some(x=>Number(x.rows)>0));
  gmailStatus(`Simulação: ${r.new_rows??0} novas, ${r.existing_rows??0} existentes, ${r.duplicate_rows_in_files??0} repetidas. ${gmailPreviewReady?(r.issues?.length?'Importação com ressalvas: somente notas válidas.':'Pronto para confirmar.'):'Importação bloqueada.'}`);
 }
@@ -1376,8 +1387,10 @@ $('gmail-apply').onclick=async()=>{
  if(!confirm('IMPORTAÇÃO REAL: inserir notas novas e atualizar dados fiscais das existentes? Confirme que possui backup e não há outra importação em andamento.'))return;
  try{gmailBusySet(true);gmailPreviewReady=false;gmailStatus('Importando notas... Não feche a tela até receber o resultado.');
   const r=await gmailAdmin('APLICAR');
-  $('gmail-operation-results').innerHTML=table(['Indicador','Quantidade'],[['Arquivos processados',r.files_processed??0],['Arquivos ignorados',r.files_skipped??0],['Notas inseridas',r.inserted??0],['Notas atualizadas',r.updated??0],['Sem alteração',r.unchanged??0],['Pendências',(r.issues||[]).join('; ')||'Nenhuma'],['Erros',(r.errors||[]).join('; ')||'Nenhum']]);
-  gmailStatus((r.errors?.length||r.issues?.length)?'Importação parcialmente concluída. Confira histórico e não repita sem analisar.':'Importação concluída. Consulte o histórico.');
+  $('gmail-operation-results').innerHTML=table(['Indicador','Quantidade'],[['Arquivos processados',r.files_processed??0],['Arquivos ignorados',r.files_skipped??0],['Notas inseridas',r.inserted??0],['Notas atualizadas',r.updated??0],['Sem alteração',r.unchanged??0],['Ressalvas',r.issues?.length||0],['Erros de gravação',r.errors?.length||0]]);
+  gmailRenderWarnings(r.issues||[],r.errors||[]);
+  $('gmail-issues').textContent=(r.issues?.length||0)+(r.errors?.length||0);
+  gmailStatus(r.errors?.length?'Importação parcialmente concluída. Confira os erros de gravação.':r.issues?.length?`Importação concluída com ${r.issues.length} ressalva(s). Nenhum erro de gravação.`:'Importação concluída. Consulte o histórico.');
   await refreshHealth();
  }catch(e){gmailStatus('Erro: '+e.message+' — confira histórico antes de repetir.');message(e.message,true);}finally{gmailBusySet(false);}
 };
