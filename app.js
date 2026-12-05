@@ -790,6 +790,14 @@ async function renderRouteQuery(which,signal){
   };
   void Promise.all(Array.from({length:Math.min(4,jobs.length)},()=>worker()));
  }
+ // Mobile B1: mantém os mesmos elementos e eventos da tabela.
+ const mobileHeaders=[...target.querySelectorAll('thead th')].map(th=>th.textContent.replace(/[↕▼▲]/g,'').trim());
+ target.querySelectorAll('tbody tr').forEach(tr=>{
+  [...tr.children].forEach((td,i)=>td.dataset.mobileLabel=mobileHeaders[i]||'');
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='mobile-route-toggle';toggle.textContent='Ver detalhes';toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>{const open=tr.classList.toggle('mobile-route-expanded');toggle.textContent=open?'Recolher detalhes':'Ver detalhes';toggle.setAttribute('aria-expanded',String(open));};
+  tr.children[0]?.append(toggle);
+ });
  target.scrollLeft=scrollSnapshot.left;target.scrollTop=scrollSnapshot.top;
  $(prefix+'-page').textContent=`${a.total} rotas · página ${pages[which]+1}`;
  $(prefix+'-prev').disabled=pages[which]===0;$(prefix+'-next').disabled=(pages[which]+1)*50>=a.total;
@@ -2325,3 +2333,11 @@ $('calendar-add').onclick=async()=>{
  }catch(e){$('calendar-feedback').textContent='Não foi possível salvar: '+e.message+' (verifique as políticas de acesso/RLS).';}
  finally{btn.disabled=false;}
 };
+
+// Mobile B1: filtros recolhíveis, sem duplicar campos ou IDs.
+for(const id of ['panel-routes','panel-sac']){
+ const panel=$(id),filters=panel?.querySelector('.route-compact-filters');if(!filters)continue;
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='secondary mobile-filter-toggle';toggle.textContent='Filtros adicionais';toggle.setAttribute('aria-expanded','false');
+ toggle.onclick=()=>{const open=filters.classList.toggle('mobile-filters-open');toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Recolher filtros':'Filtros adicionais';};
+ filters.before(toggle);
+}
