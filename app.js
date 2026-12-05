@@ -2341,3 +2341,17 @@ for(const id of ['panel-routes','panel-sac']){
  toggle.onclick=()=>{const open=filters.classList.toggle('mobile-filters-open');toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Recolher filtros':'Filtros adicionais';};
  filters.before(toggle);
 }
+
+
+ // B2: menu mobile independente do estado desktop.
+ const mobileNavButton=document.createElement('button');
+ mobileNavButton.type='button';mobileNavButton.className='mobile-nav-trigger';mobileNavButton.textContent='☰';mobileNavButton.setAttribute('aria-label','Abrir menu');mobileNavButton.setAttribute('aria-controls','main-sidebar');mobileNavButton.setAttribute('aria-expanded','false');
+ document.querySelector('.top').prepend(mobileNavButton);
+ const mobileShade=document.createElement('button');mobileShade.type='button';mobileShade.className='mobile-nav-shade';mobileShade.setAttribute('aria-label','Fechar menu');document.body.append(mobileShade);
+ const mobileMedia=matchMedia('(max-width:740px)');
+ function mobileNavSet(open){document.body.classList.toggle('mobile-nav-open',open);mobileNavButton.setAttribute('aria-expanded',String(open));mobileNavButton.setAttribute('aria-label',open?'Fechar menu':'Abrir menu');}
+ mobileNavButton.onclick=()=>mobileNavSet(!document.body.classList.contains('mobile-nav-open'));
+ mobileShade.onclick=()=>mobileNavSet(false);
+ $('main-sidebar').addEventListener('click',e=>{if(mobileMedia.matches&&e.target.closest('[data-tab]'))mobileNavSet(false);});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('mobile-nav-open')){mobileNavSet(false);mobileNavButton.focus();}});
+ mobileMedia.addEventListener('change',()=>mobileNavSet(false));
