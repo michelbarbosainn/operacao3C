@@ -1367,8 +1367,8 @@ function gmailRenderPreview(r){
  const rows=(r.files||[]).map(x=>[x.filename,x.rows]);
  $('gmail-operation-results').innerHTML=table(['Anexo','Notas'],rows);
  if(r.issues?.length){const p=document.createElement('p');p.className='note';p.textContent='Inconsistências: '+r.issues.join(' | ');$('gmail-operation-results').prepend(p);}
- gmailPreviewReady=Boolean(r.mode==='SIMULACAO_SEM_GRAVACAO'&&!r.issues?.length&&r.files_matched>0);
- gmailStatus(`Simulação: ${r.new_rows??0} novas, ${r.existing_rows??0} existentes, ${r.duplicate_rows_in_files??0} repetidas. ${gmailPreviewReady?'Pronto para confirmar.':'Importação bloqueada.'}`);
+ gmailPreviewReady=Boolean(r.mode==='SIMULACAO_SEM_GRAVACAO'&&(r.files||[]).some(x=>Number(x.rows)>0));
+ gmailStatus(`Simulação: ${r.new_rows??0} novas, ${r.existing_rows??0} existentes, ${r.duplicate_rows_in_files??0} repetidas. ${gmailPreviewReady?(r.issues?.length?'Importação com ressalvas: somente notas válidas.':'Pronto para confirmar.'):'Importação bloqueada.'}`);
 }
 $('gmail-simulate').onclick=async()=>{try{gmailBusySet(true);gmailPreviewReady=false;gmailStatus('Consultando Gmail e comparando notas...');const r=await gmailAdmin('SIMULAR');gmailRenderPreview(r);}catch(e){gmailStatus('Erro: '+e.message);message(e.message,true);}finally{gmailBusySet(false);}};
 $('gmail-apply').onclick=async()=>{
@@ -1376,8 +1376,8 @@ $('gmail-apply').onclick=async()=>{
  if(!confirm('IMPORTAÇÃO REAL: inserir notas novas e atualizar dados fiscais das existentes? Confirme que possui backup e não há outra importação em andamento.'))return;
  try{gmailBusySet(true);gmailPreviewReady=false;gmailStatus('Importando notas... Não feche a tela até receber o resultado.');
   const r=await gmailAdmin('APLICAR');
-  $('gmail-operation-results').innerHTML=table(['Indicador','Quantidade'],[['Arquivos processados',r.files_processed??0],['Arquivos ignorados',r.files_skipped??0],['Notas inseridas',r.inserted??0],['Notas atualizadas',r.updated??0],['Sem alteração',r.unchanged??0],['Erros',(r.errors||[]).join('; ')||'Nenhum']]);
-  gmailStatus(r.errors?.length?'Importação parcialmente concluída. Confira histórico e não repita sem analisar.':'Importação concluída. Consulte o histórico.');
+  $('gmail-operation-results').innerHTML=table(['Indicador','Quantidade'],[['Arquivos processados',r.files_processed??0],['Arquivos ignorados',r.files_skipped??0],['Notas inseridas',r.inserted??0],['Notas atualizadas',r.updated??0],['Sem alteração',r.unchanged??0],['Pendências',(r.issues||[]).join('; ')||'Nenhuma'],['Erros',(r.errors||[]).join('; ')||'Nenhum']]);
+  gmailStatus((r.errors?.length||r.issues?.length)?'Importação parcialmente concluída. Confira histórico e não repita sem analisar.':'Importação concluída. Consulte o histórico.');
   await refreshHealth();
  }catch(e){gmailStatus('Erro: '+e.message+' — confira histórico antes de repetir.');message(e.message,true);}finally{gmailBusySet(false);}
 };
