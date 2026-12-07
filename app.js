@@ -18,6 +18,8 @@ function requireFinanceOwner(){if(!financeOwner)throw Error('Faturamento restrit
 async function init(){
  try{
   if(!cfg.supabaseUrl?.startsWith('https://')||!cfg.supabasePublishableKey||cfg.supabasePublishableKey.includes('SUBSTITUIR'))throw Error('Mantenha o config.js já configurado na V4. A chave pública não está preenchida.');
+  if(cfg.environment !== 'homologacao' || cfg.supabaseUrl !== 'https://sinytzdvqrgztwxcvccd.supabase.co') throw Error('Environment Guard: conexão bloqueada. Esta versão é exclusiva de homologação.');
+  if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(cfg.supabasePublishableKey)) throw Error('Environment Guard: utilize somente a chave pública publishable de homologação.');
   db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
   const {data,error}=await db.auth.getSession();
   if(error)throw error;
