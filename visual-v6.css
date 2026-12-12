@@ -762,3 +762,64 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 .billing-view-bar{margin:10px 0;align-items:center;gap:10px}.billing-view-bar select{width:auto}.billing-payment-status{white-space:nowrap;font-size:11px}.billing-financial-view table :is(th,td):is(:nth-child(4),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(11),:nth-child(12),:nth-child(15),:nth-child(16),:nth-child(n+19):nth-child(-n+28)){display:none}.billing-financial-view table{min-width:1050px!important}.billing-financial-view .billing-payment-status{min-width:130px}
 
 .payment-status-notboarded{background:#a83d43}
+
+/* Estabilidade A1: somente Programação e SAC. */
+#route-table table.stable-route-grid,#sac-table table.stable-route-grid{table-layout:fixed;width:100%;min-width:1685px}
+#sac-table table.stable-route-grid{min-width:1795px}
+#route-table.v13-hide-complement col.route-complement-col{visibility:collapse}
+#route-table .stable-route-grid td,#sac-table .stable-route-grid td{overflow:hidden;text-overflow:ellipsis}
+#route-table .stable-route-grid .sac-inline-select,#sac-table .stable-route-grid .sac-inline-select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+#route-table .stable-route-grid .driver-picker-trigger{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* B1: mobile-only presentation, original table cells and handlers retained */
+.mobile-route-toggle,.mobile-filter-toggle{display:none}
+@media(max-width:740px){
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis .stat,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis .stat{min-height:0;padding:8px;min-width:0}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis .kpi-icon,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis .kpi-icon{display:none}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis strong,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis strong{font-size:clamp(13px,3.6vw,20px);overflow-wrap:anywhere}
+ #main:has(#panel-routes:not(.hidden)) #innova-top-kpis .muted,#main:has(#panel-sac:not(.hidden)) #innova-top-kpis .muted{font-size:10px;white-space:normal}
+ :is(#panel-routes,#panel-sac) .mobile-filter-toggle{display:block;margin:8px 0;min-height:44px}
+ :is(#panel-routes,#panel-sac) .route-compact-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;min-width:0}
+ :is(#panel-routes,#panel-sac) .route-compact-filters:not(.mobile-filters-open)>div:not(:first-child):not(:last-child){display:none}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div{min-width:0}
+ :is(#panel-routes,#panel-sac) .route-compact-filters :is(input,select,button){max-width:100%;min-width:0;box-sizing:border-box;min-height:44px}
+ :is(#panel-routes,#panel-sac) .route-compact-filters input{width:100%}
+ :is(#route-table,#sac-table){overflow:visible!important;max-height:none!important;min-width:0}
+ :is(#route-table,#sac-table) table.stable-route-grid{display:block;width:100%!important;min-width:0!important;max-width:100%;border:0}
+ :is(#route-table,#sac-table) .stable-route-grid :is(colgroup,thead){display:none}
+ :is(#route-table,#sac-table) .stable-route-grid tbody{display:grid;gap:8px}
+ :is(#route-table,#sac-table) .stable-route-grid tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;border:1px solid #dce6ef;border-radius:12px;background:white;padding:10px;min-width:0}
+ :is(#route-table,#sac-table) .stable-route-grid tbody td{display:block!important;position:static!important;width:auto!important;min-width:0!important;max-width:100%;height:auto!important;padding:4px 0!important;border:0!important;background:transparent!important;white-space:normal!important;overflow-wrap:anywhere;overflow:visible;text-align:left!important}
+ :is(#route-table,#sac-table) .stable-route-grid td:not(:first-child)::before{content:attr(data-mobile-label);display:block;font-size:10px;color:#607a90;margin-bottom:3px}
+ :is(#route-table,#sac-table) .stable-route-grid td:first-child{grid-column:1/-1;font-weight:600;color:#102e50}
+ :is(#route-table,#sac-table) .stable-route-grid tr:not(.mobile-route-expanded)>td:not(.mobile-primary-field):not(:first-child){display:none!important}
+ :is(#route-table,#sac-table) .stable-route-grid .mobile-route-toggle{display:block;margin-top:5px;background:#edf3f9;color:#0c477e;border:0;border-radius:6px;padding:6px 10px;font-size:12px;min-height:44px}
+ :is(#route-table,#sac-table) .stable-route-grid :is(button,select){max-width:100%;white-space:normal;min-height:44px}
+ :is(#route-table,#sac-table) .stable-route-grid .plan-whatsapp-wrap{flex-wrap:wrap}
+}
+
+.mobile-nav-trigger,.mobile-nav-shade{display:none}
+@media(max-width:740px){
+ body .top,body.sidebar-collapsed .top{padding-left:10px!important;gap:8px}
+ body .top:before{left:12px!important}
+ body .shell,body.sidebar-collapsed .shell{margin-left:0!important;padding-left:10px!important;padding-right:10px!important;min-width:0}
+ body .footer{margin-left:0!important}
+ .mobile-nav-trigger{display:block;flex:0 0 44px;min-height:44px;background:#ffffff18;color:white;border:1px solid #ffffff30;border-radius:8px}
+ body #main-sidebar{visibility:hidden;transform:translateX(-105%);width:min(280px,85vw)!important;overflow-y:auto;z-index:30;transition:transform .18s ease,visibility .18s}
+ body.mobile-nav-open #main-sidebar{visibility:visible;transform:translateX(0)}
+ body #main-sidebar .nav-label{display:inline!important}
+ body #main-sidebar .sidebar-nav button{justify-content:flex-start!important;min-height:44px}
+ body #main-sidebar #sidebar-toggle{display:none!important}
+ body.mobile-nav-open .mobile-nav-shade{display:block;position:fixed;inset:0;background:#041c3970;border:0;border-radius:0;z-index:29}
+ .top .top-operation{min-width:0;flex:1}
+ .top .top-operation-title{font-size:12px;white-space:normal}
+ .top .user-email{display:none}
+ :is(#panel-routes,#panel-sac) .route-compact-filters{align-items:start!important}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div{width:100%!important;max-width:100%;min-width:0!important}
+ :is(#panel-routes,#panel-sac) .route-compact-filters :is(input:not([type=checkbox]),select){width:100%!important;max-width:100%!important;min-width:0!important;height:44px!important;font-size:16px!important}
+ #panel-sac .route-compact-filters:not(.mobile-filters-open)>div:nth-child(2){display:block}
+ :is(#panel-routes,#panel-sac) .route-compact-filters:not(.mobile-filters-open)>div:first-child{grid-column:1/-1}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div:last-child{grid-column:1/-1}
+ :is(#panel-routes,#panel-sac) .route-compact-filters>div:last-child button{width:100%}
+}
