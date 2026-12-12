@@ -1033,25 +1033,10 @@ async function openPlanInvoices(r){
   modal('Notas fiscais e ocorrências',`${byNF?'Identificacao por NFs '+r.plan_number+' · Plano original '+plans.join(', '):'Plano '+r.plan_number+(plans.length>1?' · Complemento(s): '+plans.slice(1).join(', '):'')} · ${r.city||'—'} · ${r.driver_name||'Motorista não escalado'}`,html,async()=>{});
   $('modal-save').classList.add('hidden');
   const body=$('modal-body');
-  // Um botão exclusivamente para cada loja com ocorrência, sem resumo geral.
-  let performance='Não informado';
-  try{const gm=await rpc('pcd_gm_v1344_get',{p_route_ids:[Number(r.id)]});const rec=(gm||[])[0];const done=rec?.manual_completed??rec?.auto_completed;const total=Number(r.delivery_count)||0;if(done!=null&&total>0)performance=`${done}/${total} (${Math.round(100*Number(done)/total)}%)`;}catch(e){console.warn('Performance WhatsApp não disponível',e);}
-  for(const group of groupOccKeys){
-   const details=[...body.querySelectorAll('details.occ-customer')].find(el=>el.dataset.occGroup===group.key);
-   const summary=details?.querySelector('summary');if(!summary)continue;
-   const wa=sacWaButton('Copiar ocorrência desta loja para WhatsApp',async()=>{
-    if(group.customerOcc.length===1){await copySacWhatsapp(sacWaText(group.customerOcc[0],r,performance));return;}
-    const choices=group.customerOcc.map((o,i)=>`${i+1} - ${o.reason||'Ocorrência'} (OC-${o.id})`).join('\n');
-    const selected=prompt('Esta loja possui mais de uma ocorrência. Escolha o número para copiar:\n'+choices);
-    if(selected===null)return;
-    const index=Number(selected)-1;
-    if(!Number.isInteger(index)||index<0||index>=group.customerOcc.length)throw Error('Selecione um número válido.');
-    await copySacWhatsapp(sacWaText(group.customerOcc[index],r,performance));
-   });
-   wa.classList.add('sac-wa-customer');summary.querySelector('strong')?.after(wa);
-  }
   const createButton=$('occ-create-send');
+  const feedback=document.createElement('p');feedback.setAttribute('role','alert');feedback.style.cssText='color:#a12626;white-space:normal;overflow-wrap:anywhere';if(createButton)createButton.before(feedback);
   if(createButton)createButton.onclick=async()=>{
+   if(createButton.disabled)return;feedback.textContent='';
    let createdId=null;
    try{
     const marked=[...body.querySelectorAll('.occ-nf:checked')];
@@ -1085,7 +1070,7 @@ async function openPlanInvoices(r){
     message('Ocorrência registrada e aceita pelo Resend. Confira o e-mail de homologação.');
     await openPlanInvoices(r);
    }catch(e){
-    message((createdId?'Ocorrência #'+createdId+' registrada, mas o envio não foi confirmado. Não registre novamente. Abra o histórico para verificar ou complementar. ':'Não foi possível registrar: ')+e.message,true);
+    const detail=(createdId?'Ocorrência #'+createdId+' registrada, mas o envio não foi confirmado. Não registre novamente. Abra o histórico para verificar ou complementar. ':'Não foi possível registrar: ')+(e.message||String(e));feedback.textContent=detail;message(detail,true);
     createButton.disabled=Boolean(createdId);
     createButton.textContent=createdId?'Ocorrência registrada — confira o histórico':'Registrar e enviar ocorrência';
    }finally{if(!createdId)createButton.disabled=false;}
@@ -1094,6 +1079,24 @@ async function openPlanInvoices(r){
   const update=()=>{const n=body.querySelectorAll('.occ-nf:checked').length;const el=$('occ-selected');if(el)el.textContent=n+' NF(s)';};
   body.querySelectorAll('.occ-select-all').forEach(all=>all.onchange=()=>{all.closest('table').querySelectorAll('.occ-nf').forEach(c=>c.checked=all.checked);update();});
   body.querySelectorAll('.occ-nf').forEach(c=>c.onchange=update);
+  // Um botão exclusivamente para cada loja com ocorrência, sem resumo geral.
+  let performance='Não informado';
+  try{const gm=await rpc('pcd_gm_v1344_get',{p_route_ids:[Number(r.id)]});const rec=(gm||[])[0];const done=rec?.manual_completed??rec?.auto_completed;const total=Number(r.delivery_count)||0;if(done!=null&&total>0)performance=`${done}/${total} (${Math.round(100*Number(done)/total)}%)`;}catch(e){console.warn('Performance WhatsApp não disponível',e);}
+  for(const group of groupOccKeys){
+   const details=[...body.querySelectorAll('details.occ-customer')].find(el=>el.dataset.occGroup===group.key);
+   const summary=details?.querySelector('summary');if(!summary)continue;
+   const wa=sacWaButton('Copiar ocorrência desta loja para WhatsApp',async()=>{
+    if(group.customerOcc.length===1){await copySacWhatsapp(sacWaText(group.customerOcc[0],r,performance));return;}
+    const choices=group.customerOcc.map((o,i)=>`${i+1} - ${o.reason||'Ocorrência'} (OC-${o.id})`).join('\n');
+    const selected=prompt('Esta loja possui mais de uma ocorrência. Escolha o número para copiar:\n'+choices);
+    if(selected===null)return;
+    const index=Number(selected)-1;
+    if(!Number.isInteger(index)||index<0||index>=group.customerOcc.length)throw Error('Selecione um número válido.');
+    await copySacWhatsapp(sacWaText(group.customerOcc[index],r,performance));
+   });
+   wa.classList.add('sac-wa-customer');summary.querySelector('strong')?.after(wa);
+  }
+
  }catch(e){message(e.message,true);}
 }
 // V13.69: cópia individual a qualquer momento na Gestão de Ocorrências.
