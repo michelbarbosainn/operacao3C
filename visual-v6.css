@@ -762,3 +762,20 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 .billing-view-bar{margin:10px 0;align-items:center;gap:10px}.billing-view-bar select{width:auto}.billing-payment-status{white-space:nowrap;font-size:11px}.billing-financial-view table :is(th,td):is(:nth-child(4),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(11),:nth-child(12),:nth-child(15),:nth-child(16),:nth-child(n+19):nth-child(-n+28)){display:none}.billing-financial-view table{min-width:1050px!important}.billing-financial-view .billing-payment-status{min-width:130px}
 
 .payment-status-notboarded{background:#a83d43}
+
+/* SAC hotfix: modal above navigation, mobile viewport containment */
+#modalbg{z-index:1000;box-sizing:border-box}
+@media(max-width:740px){
+ #modalbg:not(.hidden){padding:0;align-items:stretch;justify-content:stretch;overflow:hidden}
+ #modalbg>.modal{box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0!important;max-height:100vh!important;max-height:100dvh!important;margin:0;border-radius:0;padding:12px 12px max(16px,env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+ #modalbg .head{position:sticky;top:0;background:white;z-index:3;gap:8px;flex-wrap:wrap}
+ #modalbg #modal-body,#modalbg #modal-summary,#modalbg .occ-form,#modalbg .occ-customer{min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+ #modalbg .occ-stats{display:flex;flex-wrap:wrap;gap:6px}
+ #modalbg .occ-stats>span{min-width:0;white-space:normal}
+ #modalbg .occ-two{grid-template-columns:minmax(0,1fr)}
+ #modalbg .occ-customer .scroll{overflow-x:auto;max-width:100%}
+ #modalbg .occ-form :is(select,textarea,input[type=file]){width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+ #modalbg .occ-primary-send{width:100%;min-height:48px;white-space:normal}
+ #modalbg #modal-close{min-height:44px}
+ body:has(#modalbg:not(.hidden)){overflow:hidden}
+}
