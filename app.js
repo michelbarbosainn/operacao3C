@@ -98,6 +98,17 @@ if(programPanel){
 const sacFilters=document.querySelector('#panel-sac .route-compact-filters');
 if(sacFilters){const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');document.querySelector('#panel-sac .gm-sac-actions').append(toggle);toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');toggle.textContent=open?'Recolher filtros ▴':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(open));};}
 
+for(const id of ['route-date','route-request-date']){
+ const input=$(id);if(!input)continue;
+ const wrap=document.createElement('div');wrap.className='program-date-wrap';
+ const display=document.createElement('span');display.className='program-date-display';display.setAttribute('aria-hidden','true');
+ input.before(wrap);wrap.append(input,display);
+ const sync=()=>{display.textContent=input.value?input.value.split('-').reverse().join('/'):'DD/MM/AAAA';};
+ input.addEventListener('input',sync);input.addEventListener('change',sync);
+ const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+ Object.defineProperty(input,'value',{configurable:true,get(){return descriptor.get.call(this);},set(v){descriptor.set.call(this,v);sync();}});
+ sync();
+}
 const sacDateInput=$('sac-date');
 if(sacDateInput){
  const dateWrap=document.createElement('div');dateWrap.className='sac-date-wrap';
