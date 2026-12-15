@@ -1006,3 +1006,51 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #panel-routes .program-date-display{display:flex;align-items:center;box-sizing:border-box;width:100%;height:44px;border:1px solid #d6e1ed;border-radius:8px;background:white;padding:6px 8px;font-size:clamp(11px,3.5vw,16px);font-variant-numeric:tabular-nums;white-space:nowrap;color:#29455f}
  #panel-routes .program-date-wrap:focus-within .program-date-display{outline:2px solid #17619a;outline-offset:1px}
 }
+
+/* Financial Mobile 4.0.6 */
+.billing-mobile-summary-toggle,.billing-mobile-filter-toggle,.billing-mobile-details{display:none}
+@media(max-width:740px){
+ #billing-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+ #billing-stats>div{min-width:0!important;min-height:0!important;padding:9px!important}
+ #billing-stats>div small{font-size:11px!important}
+ #billing-stats>div strong{font-size:clamp(13px,3.8vw,19px)!important;overflow-wrap:anywhere}
+ #billing-stats:not(.billing-summary-expanded)>div[data-billing-metric]:not([data-billing-metric=revenue]):not([data-billing-metric=total]):not([data-billing-metric=margin]):not([data-billing-metric=marginPct]){display:none!important}
+ #billing-stats .billing-mobile-summary-toggle{display:block;grid-column:1/-1;min-height:40px}
+ #billing-stats .billing-summary-warning{font-size:11px!important;grid-column:1/-1}
+ #panel-billing>.head{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;text-align:center}
+ #panel-billing>.head>div{grid-column:1/-1}
+ #panel-billing>.head h1{font-size:18px!important}
+ #panel-billing>.head p{display:none}
+ #panel-billing .billing-mobile-filter-toggle{display:block}
+ #panel-billing>.head button{min-width:0!important;font-size:12px!important;min-height:44px}
+ #panel-billing .billing-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ #panel-billing .billing-filter-grid>div{min-width:0!important}
+ #panel-billing .billing-filter-grid>div:first-child,#panel-billing .billing-filter-actions{grid-column:1/-1}
+ #panel-billing .billing-filter-grid:not(.billing-filters-expanded)>div:nth-child(n+4):not(:last-child){display:none!important}
+ #panel-billing .billing-filter-actions{display:grid!important;grid-template-columns:2fr 1fr;gap:6px}
+ #panel-billing .billing-filter-actions label{display:none}
+ #panel-billing .billing-filter-grid select{width:100%;min-width:0!important;font-size:16px}
+ #panel-billing .payment-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #panel-billing .payment-actions button{min-width:0!important;white-space:normal!important;font-size:12px!important;min-height:44px}
+ #pay-batch-open,#panel-billing .payment-actions span{grid-column:1/-1}
+ #billing-table,#billing-table table,#billing-table tbody{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important;max-height:none!important}
+ #billing-table thead,#billing-table colgroup,#billing-table tfoot{display:none!important}
+ #billing-table tr.billing-mobile-row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px;margin-bottom:8px;border:1px solid #dce5ee;border-radius:12px;background:white}
+ #billing-table tr.billing-mobile-row>td{position:static!important;min-width:0!important;width:auto!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere;text-align:left!important;padding:4px!important;border:0!important;display:block!important;font-size:13px}
+ #billing-table tr.billing-mobile-row:not(.billing-mobile-expanded)>td:not(:nth-child(1)):not(:nth-child(2)):not(:nth-child(3)):not(:nth-child(5)):not(:nth-child(10)):not(:nth-child(13)):not(:nth-child(14)):not(:nth-child(15)):not(:last-child){display:none!important}
+ #billing-table tr.billing-mobile-row>td:nth-child(1),#billing-table tr.billing-mobile-row>td:nth-child(10){grid-column:1/-1}
+ #billing-table tr.billing-mobile-row>td:nth-child(10){font-size:16px;font-weight:700}
+ #billing-table tr.billing-mobile-row>td:not(:first-child)::before{content:attr(data-billing-label);display:block;font-size:10px;color:#526b82;font-weight:400}
+ #billing-table .billing-mobile-details{display:inline-block;margin-left:6px;min-height:34px;font-size:11px}
+ #billing-table tr.billing-mobile-row input,#billing-table tr.billing-mobile-row select{max-width:100%!important;min-width:0!important;width:100%!important;font-size:16px}
+ #billing-table tr.billing-mobile-row>td:last-child{font-weight:700;color:#a33131}
+ #billing-table~.row{flex-wrap:wrap}
+ :is(#pay-batch-modal,#payment-modal,#pay-statement-modal,#pay-queue-modal,#pay-receipt-modal){padding:0!important;align-items:stretch!important}
+ :is(#pay-batch-modal,#payment-modal,#pay-statement-modal,#pay-queue-modal,#pay-receipt-modal) .billing-toll-dialog{width:100%!important;max-width:100%!important;max-height:100dvh!important;height:100dvh!important;border-radius:0!important;padding:12px!important;box-sizing:border-box;overflow:auto!important}
+ :is(#pay-batch-modal,#payment-modal,#pay-statement-modal,#pay-queue-modal,#pay-receipt-modal) .filters{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
+ :is(#pay-batch-modal,#payment-modal,#pay-statement-modal,#pay-queue-modal,#pay-receipt-modal) :is(input:not([type=checkbox]):not([type=radio]),select){min-width:0!important;max-width:100%!important;box-sizing:border-box;font-size:16px}
+ :is(#pay-batch-modal,#payment-modal,#pay-statement-modal,#pay-queue-modal,#pay-receipt-modal) .row{flex-wrap:wrap!important;gap:6px!important}
+ :is(#pay-batch-modal,#payment-modal,#pay-statement-modal,#pay-queue-modal,#pay-receipt-modal) button{white-space:normal!important;min-height:44px;max-width:100%}
+ .pay-batch-footer,.payment-footer{position:sticky!important;bottom:0;z-index:3;background:white;padding:10px 0 calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 12px #102b4612;flex-wrap:wrap!important}
+ .pay-batch-footer button,.payment-footer .row button{flex:1 1 140px}
+}
