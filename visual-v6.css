@@ -997,3 +997,12 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #panel-occurrences #occ-list+.row button{min-width:0!important;padding:6px!important;font-size:12px}
  #occ-page{text-align:center;font-size:11px}
 }
+
+/* Programação — data brasileira, seletor nativo preservado */
+.program-date-display{display:none}
+@media(max-width:740px){
+ #panel-routes .program-date-wrap{position:relative;min-width:0;width:100%}
+ #panel-routes .program-date-wrap input[type=date]{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0;z-index:2;cursor:pointer}
+ #panel-routes .program-date-display{display:flex;align-items:center;box-sizing:border-box;width:100%;height:44px;border:1px solid #d6e1ed;border-radius:8px;background:white;padding:6px 8px;font-size:clamp(11px,3.5vw,16px);font-variant-numeric:tabular-nums;white-space:nowrap;color:#29455f}
+ #panel-routes .program-date-wrap:focus-within .program-date-display{outline:2px solid #17619a;outline-offset:1px}
+}
