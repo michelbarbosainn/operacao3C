@@ -1,0 +1,68 @@
+<!doctype html><html lang=pt-BR><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Pagamento de Pessoal · INNOVA</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 2%;max-width:1550px;background:#f3f6fa;color:#092343;font:14px Arial}header,nav,section,footer{display:flex;gap:9px;align-items:center;flex-wrap:wrap}header{margin-bottom:24px}h1{font-size:23px;margin:4px 0;letter-spacing:-.7px}small,footer,p{color:#506887;font-size:12px;line-height:1.6}b{margin-right:auto}aside{background:#dfecfc;color:#0461bc;padding:13px;border-radius:13px}article,main,dialog{background:white;border:1px solid #dde7f3;border-radius:15px;box-shadow:0 5px 15px #12345609}section{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:18px;gap:14px}article{padding:20px}article:first-child{border-left:3px solid orange}strong{display:block;font-size:24px;margin:16px 0 4px;letter-spacing:-.8px}button,input,select{background:white;color:inherit;font:inherit;font-size:13px;border:1px solid #d7e3f1;padding:10px;border-radius:8px;max-width:100%}button{cursor:pointer;font-weight:bold}button:hover{background:#e5effc}button.on{background:#032349;color:white}button:disabled{opacity:.46;cursor:default}nav{padding:15px;border-bottom:1px solid #e6edf6}table{border-collapse:collapse;width:100%;text-align:left;font-size:13px;white-space:nowrap}td,th{padding:16px;border-bottom:1px solid #edf1f7}th{background:#f8faff;font-size:12px;color:#486183}td:nth-child(2){font-weight:bold}i{font:12px Arial;background:#e6effe;color:#1656a6;border-radius:20px;padding:5px 9px}.s1{background:#fff2d7;color:#905500}.s2{background:#daf6ed;color:#067254}footer{margin:16px 0}dialog{width:560px;color:inherit;padding:24px}dialog::backdrop{background:#00173366}label{display:grid;gap:5px;margin:12px 0}h2{margin-top:0}#grid,#review{overflow:auto}#review{max-height:38vh}#empty{text-align:center;padding:52px 12px} @media(max-width:800px){section{grid-template-columns:1fr 1fr}article{padding:12px}strong{font-size:17px}nav{padding:10px}}
+</style>
+<header><aside><svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="7" r="4"/><path d="M2 22v-3a8 6 0 0116 0v3M17 4a4 4 0 010 7m2 3q6 1 5 7"/></svg></aside><b><small>INNOVA　/　08 · Custos　/　08.02</small><h1>Pagamento de Pessoal</h1></b><select id="branch"></select><select id="period"><option>Personalizado</option><option>Semana</option><option>Quinzena</option><option>Mês</option></select>De <input type=date id="start"> até <input type=date id="end"></header>
+<section id="cards"></section>
+<main><nav><b>Pagamento de Pessoal</b><button class=on onclick="edit()">＋ Lançar diária</button><button onclick="conversa()">Importar print ou texto</button><button onclick="file.click()">↑ Importar planilha</button><input hidden id=file type=file accept=".xlsx,.csv"><button onclick="download(false)">Exportar Excel</button></nav>
+<nav><button id="daily" class=on onclick="view(false)">Lançamentos</button><button id="group" onclick="view(true)">Por pessoa</button><input id="search" placeholder="Buscar pessoa ou atividade" style="flex:1;min-width:165px"><select id=statusFilter><option value="">Todas as situações</option><option value=0>Em aberto</option><option value=1>A pagar</option><option value=2>Pago</option></select><button id="closeDays" class=on onclick="reviewDays(1)">Fechar período</button><button id="pay" onclick="reviewDays(2)">Marcar como pago</button></nav>
+<nav><small id="count"></small><button onclick="clearFilters()">Limpar filtros</button></nav><div id=grid></div></main>
+<footer><button onclick="download(true)">Baixar modelo Excel</button> Uma linha por pessoa e dia · Datas de trabalho · Sincronizado com o financeiro ao abrir e salvar.</footer>
+<dialog id="modal"><form id="form"><h2 id="titleBox"></h2><div id="fields"></div><nav><button type=button onclick="modal.close()">Cancelar</button><button class=on id="confirmBtn">Salvar</button></nav></form></dialog>
+<script src="config.js"></script><script src="lib/xlsx.js"></script><script src="lib/ocr/tesseract.min.js"></script><script src="conversa.js"></script><script>
+const $=id=>document.getElementById(id),key='innova.diarias.v1',states=['Em aberto','A pagar','Pago'],cash=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),br=d=>d?d.split('-').reverse().join('/'):'—',iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'),today=()=>iso(new Date()),norm=s=>s.trim().replace(/\s+/g,' ').toUpperCase(),sum=a=>a.reduce((t,r)=>t+r.v,0),unique=a=>[...new Set(a)],buckets=a=>{let m=new Map;for(let r of a){let k=norm(r.n);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m.values()]};
+let db,revision,rows=[],visible=[],grouped=false,chosen=new Set;
+async function save(next){
+ const {data,error}=await db.from('innova_diarias').update({entries:next,revision:revision+1,updated_at:new Date().toISOString()}).eq('id',1).eq('revision',revision).select('revision').maybeSingle()
+ if(error||!data)throw Error('Não foi possível salvar. Confira a conexão ou atualize a página para verificar alterações de outra sessão.')
+ revision=data.revision;rows=next;modal.close();clearFilters()
+}
+function clearFilters(){for(let id of ['start','end','search','statusFilter','branch'])$(id).value='';period.selectedIndex=0;render()}
+function view(g){grouped=g;daily.className=g?'':'on';group.className=g?'on':'';render()}
+function render(){
+chosen.clear();let f=branch.value;branch.innerHTML='<option value="">Todas as filiais</option>'+unique(rows.map(r=>r.b).filter(Boolean)).map(s=>'<option>'+esc(s)+'</option>').join('');branch.value=f;
+let a=rows.filter(r=>(!f||r.b===f)&&(!start.value||r.d>=start.value)&&(!end.value||r.d<=end.value)&&norm(r.n+' '+r.a).includes(norm(search.value))).sort((x,y)=>y.d.localeCompare(x.d));
+cards.innerHTML=['Em aberto','A pagar','Pago no período','Pessoas no período'].map((s,j)=>{let l=j===3?a:a.filter(r=>r.s===j);return '<article>'+s+'<strong>'+(j===3?buckets(l).length:cash(sum(l)))+'</strong><small>'+(j===3?'Custo total · '+cash(sum(a)):l.length+' diária(s)')+'</small></article>'}).join('');
+visible=a.filter(r=>statusFilter.value===''||r.s==statusFilter.value);
+count.textContent=visible.length+' diárias · '+cash(sum(visible));let lists=grouped?buckets(visible):visible.map(r=>[r]);
+grid.innerHTML=lists.length?'<table><thead><tr><th><input type=checkbox id=all aria-label="Selecionar todos"></th>'+ (grouped?['Pessoa','Dias',...states,'Total']:['Pessoa','Dia trabalhado','Atividade','Filial','Diária','Situação','Fechado em','Pago em','']).map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+lists.map((l,j)=>{let r=l[0];return '<tr><td><input type=checkbox aria-label="Selecionar linha" data-j="'+j+'" '+(l.every(x=>x.s===2)?'disabled':'')+'></td><td>'+esc(r.n)+'</td><td>'+(grouped?[l.length,...states.map((_,s)=>cash(sum(l.filter(x=>x.s===s)))),cash(sum(l))]:[br(r.d),esc(r.a),esc(r.b),cash(r.v),'<i class=s'+r.s+'>'+states[r.s]+'</i>',br(r.c),br(r.p),r.s?'':'<button onclick="edit('+rows.indexOf(r)+')">Editar</button>']).join('</td><td>')+'</td></tr>'}).join('')+'</tbody></table>':'<div id=empty><b>'+(rows.length?'Nenhum lançamento para estes filtros':'Registre os dias trabalhados')+'</b><p>'+(rows.length?'Limpe os filtros para ver todas as diárias.':'Lance uma diária ou importe a planilha para conferir o saldo por pessoa.')+'</p></div>';
+grid.onchange=e=>{let boxes=[...grid.querySelectorAll('[data-j]:enabled')];if(e.target.id==='all')boxes.forEach(b=>b.checked=e.target.checked);$('all').checked=boxes.every(b=>b.checked);chosen=new Set(boxes.filter(b=>b.checked).flatMap(b=>lists[b.dataset.j]));buttons()};buttons()}
+function target(s){return visible.filter(r=>(!chosen.size||chosen.has(r))&&r.s===s-1)}
+function buttons(){closeDays.disabled=!target(1).length;pay.disabled=!target(2).length;closeDays.textContent='Fechar '+(chosen.size?'seleção':'período')+' ('+target(1).length+')'}
+function range(){let d=new Date((start.value||today())+'T12:00'),j=period.selectedIndex;if(!j)return;if(j===1)d.setDate(d.getDate()-(d.getDay()+6)%7);else d.setDate(j===2&&d.getDate()>15?16:1);start.value=iso(d);if(j===1)d.setDate(d.getDate()+6);else if(j===2&&d.getDate()===1)d.setDate(15);else d.setMonth(d.getMonth()+1,0);end.value=iso(d);render()}
+period.onchange=range;start.onchange=()=>period.selectedIndex?range():render();end.onchange=()=>{period.selectedIndex=0;render()};branch.onchange=statusFilter.onchange=search.oninput=render;
+function ask(t,h,label,fn){confirmBtn.disabled=false;titleBox.textContent=t;fields.innerHTML=h;confirmBtn.textContent=label;form.onsubmit=async e=>{e.preventDefault();confirmBtn.disabled=true;try{await fn()}catch(err){alert(err.message)}finally{confirmBtn.disabled=false}};if(!modal.open)modal.showModal()}
+function reviewDays(s){let l=target(s),dates=l.map(r=>r.d).sort();ask(s===1?'Conferir fechamento':'Confirmar pagamento','<p>Dias trabalhados de '+br(dates[0])+' a '+br(dates.at(-1))+' · '+l.length+' diária(s) '+(chosen.size?'da seleção':'dos resultados filtrados')+'</p><div id=review><table>'+buckets(l).map(g=>'<tr><td>'+esc(g[0].n)+'</td><td>'+g.length+' dia(s)</td><td>'+cash(sum(g))+'</td></tr>').join('')+'</table></div><strong>'+cash(sum(l))+'</strong>'+(s===1?'<p>As diárias ficarão bloqueadas para edição e entrarão em A pagar.</p>':'<label>Pagamento realizado em<input required id=paid type=date max="'+today()+'" value="'+today()+'"></label>'),s===1?'Confirmar fechamento':'Confirmar pagamento',()=>save(rows.map(r=>l.includes(r)?{...r,s,...(s===1?{c:today()}:{p:$('paid').value})}:r)))}
+function record([date,name,value,activity='',unit=''],existing){
+let d=String(date??'').trim().replace(/^(\d\d)\/(\d\d)\/(\d{4})$/,'$3-$2-$1');
+if(typeof date==='number'){let x=XLSX.SSF.parse_date_code(date);if(x)d=iso(new Date(x.y,x.m-1,x.d))}
+let n=String(name??'').trim(),price=String(value??'').replace(/^R\$\s*/,'').trim();
+if(/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(price))price=price.replaceAll('.','');
+let v=Math.round(Number(price.replace(',','.'))*100);
+if(!n||!/^\d{4}-\d\d-\d\d$/.test(d)||iso(new Date(d+'T12:00'))!==d||!/^\d+([.,]\d{1,2})?$/.test(price)||!Number.isSafeInteger(v)||v<=0)throw Error('Confira data, pessoa e valor positivo da diária.');
+if(existing.some(r=>r.d===d&&norm(r.n)===norm(n)))throw Error(n+' já tem diária em '+br(d));
+return {n,d,v,a:String(activity??'').trim(),b:String(unit??'').trim(),s:0}}
+function edit(i=-1){let r=rows[i]||{};ask(i<0?'Lançar diária':'Editar diária',['Dia trabalhado','Pessoa','Valor da diária (R$)','Atividade','Filial'].map((s,j)=>'<label>'+s+'<input id=f'+j+' '+(j<3?'required ':'')+(j===0?'type=date':j===1?'list=names':j===2?'inputmode=decimal':'')+' value="'+esc([r.d||today(),r.n,r.v?(r.v/100).toFixed(2).replace('.',','):'',r.a,r.b][j])+'"></label>').join('')+'<datalist id=names>'+unique(rows.map(x=>x.n)).map(n=>'<option>'+esc(n)+'</option>').join('')+'</datalist>','Salvar diária',()=>{let next=rows.slice();next[i<0?rows.length:i]=record([0,1,2,3,4].map(j=>$('f'+j).value),rows.filter(x=>x!==r));return save(next)})}
+const headers=['Data','Pessoa','Diária','Atividade','Filial'];
+function download(model){let book=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet(model?[headers]:[[...headers,'Situação','Fechado em','Pago em'],...visible.map(r=>[br(r.d),r.n,r.v/100,r.a,r.b,states[r.s],br(r.c),br(r.p)])]);sheet['!cols']=[16,34,16,24,22,16,16,16].map(wch=>({wch}));XLSX.utils.book_append_sheet(book,sheet,'Diárias');XLSX.writeFile(book,model?'Modelo.xlsx':'Diarias.xlsx')}
+file.onchange=async()=>{let f=file.files[0];file.value='';if(!f)return;try{
+let csv=/\.csv$/i.test(f.name),book=XLSX.read(csv?await f.text():await f.arrayBuffer(),csv?{type:'string',raw:true}:{}),[h,...lines]=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,blankrows:false});
+let index=headers.map(s=>h?.findIndex(x=>norm(String(x))===norm(s)));if(!lines.length||index.slice(0,3).some(i=>i<0))throw Error('Use o modelo com Data, Pessoa e Diária na primeira aba.');
+let batch=[];lines.forEach((line,j)=>{try{batch.push(record(index.map(i=>line[i]),rows.concat(batch)))}catch(e){throw Error('Registro '+(j+1)+': '+e.message)}});
+ask('Conferir importação','<p>'+batch.length+' diária(s) em aberto · '+cash(sum(batch))+'</p><div id=review><table>'+batch.map(r=>'<tr><td>'+br(r.d)+'</td><td>'+esc(r.n)+'</td><td>'+cash(r.v)+'</td></tr>').join('')+'</table></div>','Importar diárias',()=>save(rows.concat(batch)))
+}catch(e){alert('Nenhuma diária importada. '+e.message)}};
+
+document.querySelector('main').inert=true
+count.textContent='Verificando acesso financeiro…'
+async function loadData(){
+ const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.8')
+ let cfg=window.INNOVA_PCD_CONFIG
+ db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey)
+ db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.replace('./')})
+ const {data,error}=await db.from('innova_diarias').select('entries,revision').eq('id',1).single()
+ if(error||!data)throw Error()
+ rows=data.entries;revision=data.revision;render();document.querySelector('main').inert=false
+ if(location.hash==='#lancar')edit()
+}
+loadData().catch(()=>{count.innerHTML='Acesso indisponível. Confira sua conexão e <a href="./">entre com o perfil financeiro</a>.'})
+</script></html>
