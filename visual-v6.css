@@ -818,7 +818,11 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #sac-table .sac-mobile-details{display:block;grid-column:2;grid-row:3;min-height:44px;background:#edf3f9;color:#09294d;border:1px solid #d6e1ed;border-radius:8px;padding:6px 10px}
  #sac-table .sac-status-select{font-size:12px;width:100%;min-width:0}
  #panel-sac .sac-filter-toggle{display:block;margin:8px 0;min-height:44px}
- #panel-sac .route-compact-filters:not(.sac-filters-expanded)>div:not(:first-child):not(:nth-child(2)):not(:last-child){display:none}
+ #panel-sac .route-compact-filters:not(.sac-filters-expanded)>div:not(:nth-child(3)):not(:nth-child(5)):not(:last-child){display:none}
+ #panel-sac .route-compact-filters>div:nth-child(3){order:-2}
+ #panel-sac .route-compact-filters>div:nth-child(5){order:-1}
+ #panel-sac .route-compact-filters>div:last-child{grid-column:1/-1!important}
+ #panel-sac .route-compact-filters #sac-filter{width:100%}
  #panel-sac .route-compact-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}
  #panel-sac .route-compact-filters>div{min-width:0}
  #panel-sac .route-compact-filters :is(input,select){box-sizing:border-box;min-width:0;width:100%;max-width:100%;font-size:16px}
