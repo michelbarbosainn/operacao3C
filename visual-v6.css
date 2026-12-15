@@ -957,3 +957,43 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #route-table .program-mobile-status{font-size:10px;font-weight:700;color:#315675;background:#edf3f9;padding:4px 6px;border-radius:5px;margin-right:auto}
  #route-table .program-mobile-footer button{width:auto!important;min-width:0!important;min-height:36px;padding:4px 8px!important;font-size:12px!important;background:#edf3f9;color:#09294d;border:1px solid #d6e1ed;border-radius:6px}
 }
+
+/* Mobile 4.0.3 — Gestão de ocorrências */
+.occ-mobile-card{display:none}
+@media(max-width:740px){
+ body:has(#panel-occurrences:not(.hidden)) #innova-top-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+ body:has(#panel-occurrences:not(.hidden)) #innova-top-kpis>.stat{min-width:0!important;min-height:60px!important;padding:7px!important}
+ body:has(#panel-occurrences:not(.hidden)) #innova-top-kpis .kpi-icon{display:none!important}
+ body:has(#panel-occurrences:not(.hidden)) #innova-top-kpis .muted{font-size:10px!important;padding:0!important;white-space:normal!important}
+ body:has(#panel-occurrences:not(.hidden)) #innova-top-kpis strong{font-size:19px!important}
+ #panel-occurrences>.head{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px;text-align:center}
+ #panel-occurrences>.head h1{font-size:18px!important}
+ #panel-occurrences>.head p{display:none}
+ #occ-refresh{width:100%;min-height:40px}
+ #panel-occurrences .occ-toolbar{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important;padding:10px!important}
+ #panel-occurrences .occ-toolbar>div{min-width:0!important}
+ #panel-occurrences .occ-toolbar :is(input,select,button){box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;min-height:44px;font-size:16px}
+ #panel-occurrences .occ-toolbar input[type=date]{appearance:none;-webkit-appearance:none}
+ #panel-occurrences .occ-toolbar>div:last-child label{display:none}
+ #occ-list,#occ-list table,#occ-list tbody{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important}
+ #occ-list thead,#occ-list colgroup{display:none!important}
+ #occ-list tr.occ-mobile-row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px;margin-bottom:8px;border:1px solid #dce5ee;border-radius:10px;background:white}
+ #occ-list tr.occ-mobile-row>td{position:static!important;min-width:0!important;width:auto!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere;text-align:left!important;padding:3px!important;border:0!important}
+ #occ-list tr.occ-mobile-row:not(.occ-expanded)>td{display:none!important}
+ #occ-list tr.occ-mobile-row>td:first-child,#occ-list tr.occ-mobile-row>td:last-child{display:block!important;grid-column:1/-1;padding:0!important}
+ #occ-list tr.occ-expanded>td[data-occ-label]:not(:first-child):not(:last-child)::before{content:attr(data-occ-label);display:block;font-size:11px;color:#526b82}
+ #occ-list .occ-mobile-card{display:flex;flex-direction:column;gap:6px}
+ #occ-list .occ-mobile-head,#occ-list .occ-mobile-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ #occ-list .occ-mobile-head{justify-content:space-between}
+ #occ-list .occ-mobile-id{font-size:12px;font-weight:700;color:#17619a}
+ #occ-list .occ-mobile-date,#occ-list .occ-mobile-meta{font-size:12px;color:#526b82}
+ #occ-list .occ-mobile-client{font-size:15px;font-weight:700;color:#09294d}
+ #occ-list .occ-mobile-reason{font-size:13px;color:#29455f}
+ #occ-list .occ-mobile-details{align-self:flex-end;font-size:12px;min-height:34px}
+ #occ-list tr.occ-mobile-row>td:last-child{display:flex!important;flex-wrap:wrap;gap:6px;border-top:1px solid #edf1f5!important;padding-top:6px!important}
+ #occ-list tr.occ-mobile-row>td:last-child button{min-height:38px;white-space:normal!important;margin:0!important;font-size:12px}
+ #occ-list tr.occ-mobile-row>td:last-child button:first-child{flex:1}
+ #panel-occurrences #occ-list+.row{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center}
+ #panel-occurrences #occ-list+.row button{min-width:0!important;padding:6px!important;font-size:12px}
+ #occ-page{text-align:center;font-size:11px}
+}
