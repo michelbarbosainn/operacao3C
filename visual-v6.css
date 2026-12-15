@@ -917,3 +917,43 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  body:has(#panel-sac:not(.hidden)) #innova-top-kpis>.stat .muted{padding:0!important;font-size:10px!important;line-height:1.2!important;white-space:normal!important;overflow-wrap:normal!important;min-height:24px}
  body:has(#panel-sac:not(.hidden)) #innova-top-kpis>.stat strong{font-size:19px!important;line-height:1.1!important;margin-top:3px!important}
 }
+
+/* Mobile 4.0.1 — Programação */
+.program-mobile-card,.program-mobile-toggle{display:none}
+@media(max-width:740px){
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis>.stat{min-width:0!important;min-height:60px!important;padding:7px!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis .kpi-icon{display:none!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis .muted{font-size:10px!important;padding:0!important;white-space:normal!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis strong{font-size:19px!important}
+ #panel-routes>.head{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px}
+ #panel-routes>.head>div:first-child{text-align:center}
+ #panel-routes>.head h1{font-size:18px!important}
+ #panel-routes>.head p{display:none}
+ #panel-routes>.head .row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #panel-routes>.head button{width:100%!important;min-width:0!important;min-height:44px;font-size:11px!important;padding:5px!important;white-space:normal!important}
+ #panel-routes .program-mobile-toggle{display:block}
+ #panel-routes .route-compact-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div:not(:nth-child(2)):not(:nth-child(4)):not(:last-child){display:none}
+ #panel-routes .route-compact-filters>div{min-width:0!important}
+ #panel-routes .route-compact-filters>div:last-child{grid-column:1/-1}
+ #panel-routes .route-compact-filters :is(input,select,button){box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:44px;font-size:16px}
+ #panel-routes .route-compact-filters input[type=date]{appearance:none;-webkit-appearance:none}
+ #route-table,#route-table table,#route-table tbody{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important}
+ #route-table thead,#route-table colgroup{display:none!important}
+ #route-table tr.program-mobile-row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 12px;margin-bottom:8px;border:1px solid #dce5ee;border-radius:12px;background:white}
+ #route-table tr.program-mobile-row>td{position:static!important;min-width:0!important;width:auto!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere;text-align:left!important;padding:3px!important;border:0!important}
+ #route-table tr.program-mobile-row:not(.program-expanded)>td{display:none!important}
+ #route-table tr.program-mobile-row>td:first-child{display:block!important;grid-column:1/-1;padding:0!important}
+ #route-table tr.program-mobile-row:not(.program-expanded) .plan-whatsapp-wrap{display:none!important}
+ #route-table tr.program-expanded>td[data-program-label]:not(:first-child)::before{content:attr(data-program-label);display:block;font-size:11px;color:#526b82}
+ #route-table .program-mobile-card{display:flex;flex-direction:column;gap:6px}
+ #route-table .program-mobile-head,#route-table .program-mobile-footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ #route-table .program-mobile-head{justify-content:space-between}
+ #route-table .program-mobile-plan{font-size:11px;font-weight:700;color:#17619a}
+ #route-table .program-mobile-date,#route-table .program-mobile-meta{font-size:12px;color:#526b82}
+ #route-table .program-mobile-driver{font-size:16px;font-weight:700;color:#09294d}
+ #route-table .program-mobile-footer{border-top:1px solid #edf1f5;padding-top:5px}
+ #route-table .program-mobile-status{font-size:10px;font-weight:700;color:#315675;background:#edf3f9;padding:4px 6px;border-radius:5px;margin-right:auto}
+ #route-table .program-mobile-footer button{width:auto!important;min-width:0!important;min-height:36px;padding:4px 8px!important;font-size:12px!important;background:#edf3f9;color:#09294d;border:1px solid #d6e1ed;border-radius:6px}
+}
