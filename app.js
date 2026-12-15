@@ -521,7 +521,7 @@ async function loadRoutes(which){
    btn.onclick=()=>openComplementPopup(btn,r.plan_number,full==='—'?'':full,r.id,which);
    complementCell.append(btn);
   }
-  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);}
+  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);const action=document.createElement('button');action.type='button';action.className='sac-mobile-open';action.textContent='Abrir SAC / notas';action.onclick=()=>openPlanInvoices(r);tr.children[0].append(action);tr.children[0].classList.add('sac-mobile-plan');Array.from(tr.children).forEach((td,j)=>td.dataset.sacLabel=headers[j]);}
   const dateCell=tr.children[which==='routes'?2:3],dateButton=document.createElement('button');dateButton.className='driver-inline';dateButton.textContent=brDate(r.route_date);dateButton.title='Reprogramar com justificativa';dateButton.disabled=!r.is_active;dateButton.onclick=()=>openReschedule(r);dateCell.textContent='';dateCell.append(dateButton);
   const statusCell=tr.children[which==='routes'?12:13],pill=document.createElement('span'),status=routeDisplayStatus(r);pill.className='route-pill '+(status==='PROGRAMADO'?'programmed':status==='EMPLACAR'?'toassign':status==='NÃO EMBARCOU'?'notboarded':'other');pill.textContent=status;statusCell.textContent='';statusCell.append(pill);
   if(which==='routes'){
@@ -1012,7 +1012,7 @@ async function openPlanInvoices(r){
   for(const nf of invoices){const key=String(nf.plan_number||'').trim()+'|'+String(nf.customer_code||'').trim();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(nf);}
   const brMoney=n=>n==null?'—':Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const brWeight=n=>n==null?'—':Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})+' kg';
-  let html=(byNF?`<div class="note"><b>Identificacao operacional:</b> ${esc(r.plan_number)}<br><b>Plano(s) original(is) das NFs:</b> ${esc(plans.join(', '))}<br><small>Classificacao da viagem: validar historico da INNOVA; a identificacao por NFs nao comprova reentrega.</small></div>`:'')+`<div class="occ-stats"><span><b>${invoices.length}</b> NFs</span><span><b>${groups.size}</b> destinatários</span><span><b>${existing.length}</b> ocorrências registradas</span></div>`;
+  let html=`<div class="note"><b>Motorista:</b> ${esc(r.driver_name||'Não informado')}<br><b>Plano:</b> ${esc(r.plan_number)} · ${esc(r.city||'—')}</div>`+(byNF?`<div class="note"><b>Identificacao operacional:</b> ${esc(r.plan_number)}<br><b>Plano(s) original(is) das NFs:</b> ${esc(plans.join(', '))}<br><small>Classificacao da viagem: validar historico da INNOVA; a identificacao por NFs nao comprova reentrega.</small></div>`:'')+`<div class="occ-stats"><span><b>${invoices.length}</b> NFs</span><span><b>${groups.size}</b> destinatários</span><span><b>${existing.length}</b> ocorrências registradas</span></div>`;
   if(!invoices.length)html+='<p class="note">Nenhuma nota vinculada ao plano. Importe as NFs e confira Ordem de Frete = PLANO.</p>';
   const groupOccKeys=[];
   for(const [key,notes] of groups){
