@@ -7,7 +7,10 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function norm(s){return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
 function today(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});}
 function table(head,data){return '<table><thead><tr>'+head.map(x=>`<th>${esc(x)}</th>`).join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+r.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';}
-async function rpc(fn,args={}){const {data,error}=await db.rpc(fn,args);if(error)throw Error(error.message);return data;}
+const perfSamples=[];
+function perfRecord(name,start,ok){perfSamples.push({name,ms:Math.round(performance.now()-start),ok});if(perfSamples.length>200)perfSamples.shift();}
+window.innovaPerformance=()=>perfSamples.map(x=>({...x}));
+async function rpc(fn,args={}){const start=performance.now();let ok=false;try{const {data,error}=await db.rpc(fn,args);if(error)throw Error(error.message);ok=true;return data;}finally{perfRecord('rpc:'+fn,start,ok);}}
 // V13.18: restaura a sessão antes de carregar dados operacionais.
 // Uma falha temporária de RPC não deve devolver o usuário autenticado à tela de login.
 let loginTransition=false;
@@ -85,9 +88,39 @@ function topKpiRender(t){
 function topKpiUpdate(t,values){topKpiCache.set(t,values.map(v=>v==null?'—':String(v)));topKpiRender(t);}
 const topNum=n=>Number(n||0).toLocaleString('pt-BR');
 
-async function refreshMetrics(){const a=await rpc('pcd_dashboard');$('metric-routes').textContent=a.total_routes;const day=$('availability-date').value||today();drivers=await rpc('pcd_v8_drivers',{p_date:day});$('metric-drivers').textContent=drivers.length;$('metric-available').textContent=drivers.filter(d=>d.day_status==='DISPONIVEL').length;$('metric-assigned').textContent=drivers.filter(d=>d.day_status==='PROGRAMADO').length;topKpiUpdate('import',[topNum(a.total_routes),topNum(drivers.length),topNum(drivers.filter(d=>d.day_status==='DISPONIVEL').length),topNum(drivers.filter(d=>d.day_status==='PROGRAMADO').length),'—','—']);}
-async function showTab(t){if((t==='billing'||t==='management')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
+async function refreshMetrics(){const day=$('availability-date').value||today();const [a,driverData]=await Promise.all([rpc('pcd_dashboard'),rpc('pcd_v8_drivers',{p_date:day})]);drivers=driverData;if($('metric-routes'))$('metric-routes').textContent=a.total_routes;if($('metric-drivers'))$('metric-drivers').textContent=drivers.length;if($('metric-available'))$('metric-available').textContent=drivers.filter(d=>d.day_status==='DISPONIVEL').length;if($('metric-assigned'))$('metric-assigned').textContent=drivers.filter(d=>d.day_status==='PROGRAMADO').length;topKpiUpdate('import',[topNum(a.total_routes),topNum(drivers.length),topNum(drivers.filter(d=>d.day_status==='DISPONIVEL').length),topNum(drivers.filter(d=>d.day_status==='PROGRAMADO').length),'—','—']);}
+async function showTab(t){const start=performance.now();try{return await showTabMeasured(t);}finally{perfRecord('tab:'+t,start,null);}}
+async function showTabMeasured(t){if((t==='billing'||t==='management')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+const programPanel=document.querySelector('#panel-routes');
+if(programPanel){
+ const filters=programPanel.querySelector('.route-compact-filters');
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='program-mobile-toggle secondary';toggle.textContent='Filtros adicionais';toggle.setAttribute('aria-expanded','false');
+ programPanel.querySelector('.head .row').append(toggle);
+ toggle.onclick=()=>{const expanded=filters.classList.toggle('program-filters-expanded');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Recolher filtros':'Filtros adicionais';};
+}
+const sacFilters=document.querySelector('#panel-sac .route-compact-filters');
+if(sacFilters){const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');document.querySelector('#panel-sac .gm-sac-actions').append(toggle);toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');toggle.textContent=open?'Recolher filtros ▴':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(open));};}
+
+for(const id of ['route-date','route-request-date']){
+ const input=$(id);if(!input)continue;
+ const wrap=document.createElement('div');wrap.className='program-date-wrap';
+ const display=document.createElement('span');display.className='program-date-display';display.setAttribute('aria-hidden','true');
+ input.before(wrap);wrap.append(input,display);
+ const sync=()=>{display.textContent=input.value?input.value.split('-').reverse().join('/'):'DD/MM/AAAA';};
+ input.addEventListener('input',sync);input.addEventListener('change',sync);
+ const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+ Object.defineProperty(input,'value',{configurable:true,get(){return descriptor.get.call(this);},set(v){descriptor.set.call(this,v);sync();}});
+ sync();
+}
+const sacDateInput=$('sac-date');
+if(sacDateInput){
+ const dateWrap=document.createElement('div');dateWrap.className='sac-date-wrap';
+ const dateText=document.createElement('span');dateText.className='sac-date-display';dateText.setAttribute('aria-hidden','true');
+ sacDateInput.before(dateWrap);dateWrap.append(sacDateInput,dateText);
+ const syncSacDate=()=>{dateText.textContent=sacDateInput.value?sacDateInput.value.split('-').reverse().join('/'):'DD/MM/AAAA';};
+ sacDateInput.addEventListener('input',syncSacDate);sacDateInput.addEventListener('change',syncSacDate);syncSacDate();
+}
 const sideToggle=$('sidebar-toggle'),cadToggle=$('cadastros-toggle'),cadMenu=$('cadastros-submenu');
 sideToggle.onclick=()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');sideToggle.title=collapsed?'Expandir menu':'Recolher menu';sideToggle.querySelector('span').textContent=collapsed?'Expandir menu':'Recolher menu';};
 $('tolls-nav').onclick=()=>message('Cadastro de pedágios: módulo ainda não disponível nesta versão.');
@@ -521,7 +554,17 @@ async function loadRoutes(which){
    btn.onclick=()=>openComplementPopup(btn,r.plan_number,full==='—'?'':full,r.id,which);
    complementCell.append(btn);
   }
-  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);}
+  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);const action=document.createElement('button');action.type='button';action.className='sac-mobile-open';action.textContent='Abrir SAC / notas';action.onclick=()=>openPlanInvoices(r);tr.children[0].append(action);tr.children[0].classList.add('sac-mobile-plan');Array.from(tr.children).forEach((td,j)=>td.dataset.sacLabel=headers[j]);const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-mobile-details';toggle.textContent='Detalhes ▾';toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{const open=tr.classList.toggle('sac-expanded');toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Recolher ▴':'Detalhes ▾';};tr.children[0].append(toggle);
+   const card=document.createElement('div');card.className='sac-native-card';
+   const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
+   const head=make('sac-native-head','');head.append(make('sac-native-plan','PLANO '+(r.plan_number||'—')),make('sac-native-date',brDate(r.route_date)));
+   const driver=make('sac-native-driver',r.driver_name||'Motorista não informado');
+   const meta=make('sac-native-meta','');meta.append(make('sac-native-weight',r.gross_weight==null?'Peso não informado':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg'),make('sac-native-city',r.city||'Cidade não informada'));
+   const footer=make('sac-native-footer','');const state=make('sac-native-status',routeDisplayStatus(r));state.dataset.status=routeDisplayStatus(r);
+   const open=document.createElement('button');open.type='button';open.className='sac-native-open';open.textContent='Abrir SAC';open.onclick=()=>openPlanInvoices(r);
+   const details=document.createElement('button');details.type='button';details.className='sac-native-details';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('sac-expanded');details.setAttribute('aria-expanded',String(expanded));details.textContent=expanded?'Recolher ▴':'Detalhes ▾';};
+   footer.append(state,open,details);card.append(head,driver,meta,footer);tr.children[0].append(card);tr.classList.add('sac-native-row');
+  }
   const dateCell=tr.children[which==='routes'?2:3],dateButton=document.createElement('button');dateButton.className='driver-inline';dateButton.textContent=brDate(r.route_date);dateButton.title='Reprogramar com justificativa';dateButton.disabled=!r.is_active;dateButton.onclick=()=>openReschedule(r);dateCell.textContent='';dateCell.append(dateButton);
   const statusCell=tr.children[which==='routes'?12:13],pill=document.createElement('span'),status=routeDisplayStatus(r);pill.className='route-pill '+(status==='PROGRAMADO'?'programmed':status==='EMPLACAR'?'toassign':status==='NÃO EMBARCOU'?'notboarded':'other');pill.textContent=status;statusCell.textContent='';statusCell.append(pill);
   if(which==='routes'){
@@ -587,6 +630,18 @@ async function loadRoutes(which){
   }
   if(which==='routes'){
    const driverCell=tr.children[10],edit=document.createElement('button');edit.className='driver-picker-trigger';edit.textContent=(status==='NÃO EMBARCOU'?'Não embarcou':r.driver_name||'Selecionar motorista')+'  ▾';edit.disabled=!r.is_active;edit.title='Escolher motorista ou registrar não embarque';edit.onclick=()=>inlineAssign(r,driverCell);driverCell.textContent='';driverCell.append(edit);
+   tr.classList.add('program-mobile-row');
+   Array.from(tr.children).forEach((td,j)=>td.dataset.programLabel=headers[j]);
+   const card=document.createElement('div');card.className='program-mobile-card';
+   const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
+   const head=make('program-mobile-head','');head.append(make('program-mobile-plan','PLANO '+(r.plan_number||'—')),make('program-mobile-date',brDate(r.route_date)));
+   const name=make('program-mobile-driver',r.driver_name||'Motorista não informado');
+   const meta=make('program-mobile-meta',[r.gross_weight==null?'— kg':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg',r.city||'—',r.plate||'—'].join(' · '));
+   const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status',status));
+   const action=document.createElement('button');action.type='button';action.textContent='Editar escala';action.disabled=edit.disabled;action.onclick=()=>{tr.classList.add('program-expanded');edit.click();};
+   const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('program-expanded');details.textContent=expanded?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(expanded));};
+   foot.append(action,details);card.append(head,name,meta,foot);tr.children[0].append(card);
+
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];
    const select=document.createElement('select');select.className='sac-inline-select sac-status-select';
@@ -1012,7 +1067,7 @@ async function openPlanInvoices(r){
   for(const nf of invoices){const key=String(nf.plan_number||'').trim()+'|'+String(nf.customer_code||'').trim();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(nf);}
   const brMoney=n=>n==null?'—':Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const brWeight=n=>n==null?'—':Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})+' kg';
-  let html=(byNF?`<div class="note"><b>Identificacao operacional:</b> ${esc(r.plan_number)}<br><b>Plano(s) original(is) das NFs:</b> ${esc(plans.join(', '))}<br><small>Classificacao da viagem: validar historico da INNOVA; a identificacao por NFs nao comprova reentrega.</small></div>`:'')+`<div class="occ-stats"><span><b>${invoices.length}</b> NFs</span><span><b>${groups.size}</b> destinatários</span><span><b>${existing.length}</b> ocorrências registradas</span></div>`;
+  let html=`<div class="note"><b>Motorista:</b> ${esc(r.driver_name||'Não informado')}<br><b>Plano:</b> ${esc(r.plan_number)} · ${esc(r.city||'—')}</div>`+(byNF?`<div class="note"><b>Identificacao operacional:</b> ${esc(r.plan_number)}<br><b>Plano(s) original(is) das NFs:</b> ${esc(plans.join(', '))}<br><small>Classificacao da viagem: validar historico da INNOVA; a identificacao por NFs nao comprova reentrega.</small></div>`:'')+`<div class="occ-stats"><span><b>${invoices.length}</b> NFs</span><span><b>${groups.size}</b> destinatários</span><span><b>${existing.length}</b> ocorrências registradas</span></div>`;
   if(!invoices.length)html+='<p class="note">Nenhuma nota vinculada ao plano. Importe as NFs e confira Ordem de Frete = PLANO.</p>';
   const groupOccKeys=[];
   for(const [key,notes] of groups){
@@ -1251,6 +1306,15 @@ async function loadOccurrences(){
   const actions=tr.lastElementChild,manage=document.createElement('button');manage.className='small';manage.textContent='Gerenciar';manage.onclick=()=>manageOccurrence(Number(o.id),{plan_number:o.plan_number,city:o.city});actions.append(manage);
   const wa=sacWaButton('Copiar esta ocorrência para WhatsApp',()=>copyManagedOccurrence(Number(o.id),{plan_number:o.plan_number,city:o.city},{customer_code:o.customer_code,driver_name:o.driver_name,delivery_count:o.delivery_count}));
   wa.classList.add('sac-wa-manage-list');wa.textContent='◉';actions.append(wa);
+  tr.classList.add('occ-mobile-row');
+  Array.from(tr.children).forEach((td,j)=>td.dataset.occLabel=['Ocorrência','Abertura','Plano','Cliente','Cidade','Motivo','Situação','E-mail','Ação'][j]);
+  const card=document.createElement('div');card.className='occ-mobile-card';
+  const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
+  const head=make('occ-mobile-head','');head.append(make('occ-mobile-id','OC-'+String(o.id).padStart(6,'0')),make('occ-mobile-date',new Date(o.created_at).toLocaleDateString('pt-BR')));
+  const badges=make('occ-mobile-badges','');badges.append(b.cloneNode(true),email.cloneNode(true));
+  const details=document.createElement('button');details.type='button';details.className='secondary occ-mobile-details';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('occ-expanded');details.textContent=expanded?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(expanded));};
+  card.append(head,make('occ-mobile-client',o.customer_name||'Cliente não informado'),make('occ-mobile-meta','Plano '+(o.plan_number||'—')+' · '+(o.city||'—')),make('occ-mobile-reason',o.reason||'—'),badges,details);tr.children[0].append(card);
+
   if(['PENDENTE','ERRO'].includes(o.email_status)&&o.pending_queue_id){const retry=document.createElement('button');retry.className='small secondary';retry.style.marginLeft='6px';retry.textContent='Processar envio pendente';retry.onclick=async()=>{retry.disabled=true;try{await processExistingQueue(Number(o.pending_queue_id));await loadOccurrences();}catch(err){message(err.message,true);retry.disabled=false;}};actions.append(retry);}
  });
  $('occ-page').textContent=(data.total||0)+' ocorrência(s) · página '+(pages.occurrences+1);
@@ -1623,11 +1687,11 @@ function billingSummaryRender(rows){
    const isNegative=sum('margin')<0;card.classList.add(isNegative?'billing-summary-expense':'billing-summary-revenue');
    card.classList.add('billing-summary-result');
   }else card.classList.add('billing-summary-neutral');
-  card.append(small,strong);root.append(card);
+  card.dataset.billingMetric=key;card.append(small,strong);root.append(card);
  }
  const pending=rows.filter(r=>r.toll==null||r.freight==null||r.revenue==null||r.totalTaxes==null||r.aver==null||r.adminCost==null||r.operatingCost==null||r.cteCost==null).length;
  const warning=document.createElement('p');warning.className='billing-summary-warning';warning.textContent='Resumo de todas as rotas filtradas (não apenas da página). '+(pending?pending+' rota(s) com valores pendentes: totais financeiros parciais. ':'')+'Margem gerencial estimada. Os valores ainda não estão congelados por quitação.';
- root.append(warning);
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='billing-mobile-summary-toggle secondary';const sync=()=>{const expanded=root.classList.contains('billing-summary-expanded');toggle.textContent=expanded?'Recolher indicadores':'Demais indicadores financeiros ▾';toggle.setAttribute('aria-expanded',String(expanded));};toggle.onclick=()=>{root.classList.toggle('billing-summary-expanded');sync();};sync();root.append(toggle,warning);
 }
 function billingStyleMargin(tr,margin,revenue){
  for(const index of [25,26]){const cell=tr.children[index];if(!cell)continue;cell.classList.remove('billing-margin-positive','billing-margin-warning','billing-margin-negative');if(margin==null||!revenue)continue;cell.classList.add(margin<0?'billing-margin-negative':margin/revenue<0.15?'billing-margin-warning':'billing-margin-positive');}
@@ -2082,6 +2146,15 @@ function billingPaymentFooter(rows,start){
  const header=t.querySelector('thead tr');if(!header)return;
  if(!header.querySelector('.billing-balance-col')){for(const name of ['Quitações pagas','Saldo a pagar']){const th=document.createElement('th');th.className='billing-balance-col';th.textContent=name;header.append(th);}}
  t.querySelectorAll('tbody tr').forEach((tr,i)=>{const st=payRowState(rows[start+i]);tr.querySelectorAll('.billing-balance-col').forEach(x=>x.remove());for(const v of [st.settled,st.balance]){const td=tr.insertCell();td.className='billing-balance-col';td.textContent=payCurrency(v);}});
+ t.querySelectorAll('tbody tr').forEach(tr=>{
+  tr.classList.add('billing-mobile-row');
+  Array.from(tr.cells).forEach((td,i)=>{td.dataset.billingLabel=header.cells[i]?.textContent||'';});
+  if(!tr.querySelector('.billing-mobile-details')){
+   const btn=document.createElement('button');btn.type='button';btn.className='billing-mobile-details secondary';btn.textContent='Detalhes ▾';btn.setAttribute('aria-expanded','false');
+   btn.onclick=()=>{const expanded=tr.classList.toggle('billing-mobile-expanded');btn.textContent=expanded?'Recolher ▴':'Detalhes ▾';btn.setAttribute('aria-expanded',String(expanded));};
+   tr.cells[0].append(btn);
+  }
+ });
  if(t.tFoot)t.tFoot.remove();const tr=t.createTFoot().insertRow();const a=payAggregate(rows);const sum=k=>rows.reduce((n,r)=>n+Number(r[k]||0),0);const values={3:sum('cityCount'),6:billingKg(sum('weight')),7:billingMoney(sum('goods')),8:sum('deliveries'),12:billingMoney(a.freight),13:billingMoney(a.toll),14:billingMoney(a.comp),15:billingMoney(sum('advance')),16:billingMoney(a.paid),17:billingMoney(sum('total')),18:billingMoney(sum('revenue')),19:billingMoney(sum('icms')),20:billingMoney(sum('otherTaxes')),21:billingMoney(sum('totalTaxes')),22:billingMoney(sum('aver')),23:billingMoney(sum('operatingCost')),24:billingMoney(sum('adminCost')),25:billingMoney(sum('cteCost')),26:billingMoney(sum('margin')),28:billingMoney(a.settled),29:billingMoney(a.balance)};
  for(let i=0;i<header.cells.length;i++){const td=tr.insertCell();td.textContent=i===1?'TOTAL FILTRADO':String(values[i]??'');td.title='Todas as rotas filtradas; valores ausentes não somados.';}
 }
@@ -2278,3 +2351,29 @@ $('calendar-add').onclick=async()=>{
  }catch(e){$('calendar-feedback').textContent='Não foi possível salvar: '+e.message+' (verifique as políticas de acesso/RLS).';}
  finally{btn.disabled=false;}
 };
+
+ // Mobile financeiro: controles originais permanecem ativos.
+ {
+ const panel=$('panel-billing'),filters=panel.querySelector('.billing-filter-grid');
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='billing-mobile-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');
+ toggle.onclick=()=>{const expanded=filters.classList.toggle('billing-filters-expanded');toggle.textContent=expanded?'Recolher filtros':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(expanded));};
+ panel.querySelector('.head').append(toggle);
+ }
+
+/* Financial Mobile 4.0.6 — label existing payment cells without replacing controls */
+{
+ const ids=['pay-batch-drivers','payment-rows','payment-overview-table','pay-queue-table','pay-statement-table','pay-receipt-history'];
+ for(const id of ids){
+  const root=$(id);if(!root)continue;
+  const label=()=>{for(const t of root.querySelectorAll('table')){
+   const headers=Array.from(t.querySelectorAll('thead tr:last-child th'));
+   if(!headers.length)continue;
+   for(const tr of t.querySelectorAll('tbody tr')){
+    if(tr.cells.length!==headers.length||Array.from(tr.cells).some(td=>td.colSpan!==1))continue;
+    tr.classList.add('finance-mobile-record');
+    Array.from(tr.cells).forEach((td,i)=>{td.dataset.financeLabel=headers[i].textContent.trim();});
+   }
+  }};
+  new MutationObserver(label).observe(root,{childList:true,subtree:true});label();
+ }
+}
