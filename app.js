@@ -2355,3 +2355,21 @@ $('calendar-add').onclick=async()=>{
  toggle.onclick=()=>{const expanded=filters.classList.toggle('billing-filters-expanded');toggle.textContent=expanded?'Recolher filtros':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(expanded));};
  panel.querySelector('.head').append(toggle);
  }
+
+/* Financial Mobile 4.0.6 — label existing payment cells without replacing controls */
+{
+ const ids=['pay-batch-drivers','payment-rows','payment-overview-table','pay-queue-table','pay-statement-table','pay-receipt-history'];
+ for(const id of ids){
+  const root=$(id);if(!root)continue;
+  const label=()=>{for(const t of root.querySelectorAll('table')){
+   const headers=Array.from(t.querySelectorAll('thead tr:last-child th'));
+   if(!headers.length)continue;
+   for(const tr of t.querySelectorAll('tbody tr')){
+    if(tr.cells.length!==headers.length||Array.from(tr.cells).some(td=>td.colSpan!==1))continue;
+    tr.classList.add('finance-mobile-record');
+    Array.from(tr.cells).forEach((td,i)=>{td.dataset.financeLabel=headers[i].textContent.trim();});
+   }
+  }};
+  new MutationObserver(label).observe(root,{childList:true,subtree:true});label();
+ }
+}
