@@ -867,7 +867,8 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #sac-table .sac-native-status{font-size:10px;font-weight:700;color:#315675;background:#edf3f9;padding:4px 6px;border-radius:5px;margin-right:auto}
  #sac-table .sac-native-status[data-status="PROGRAMADO"],#sac-table .sac-native-status[data-status="EM ROTA"],#sac-table .sac-native-status[data-status="CONCLUÍDO"]{color:#176344;background:#e5f5ed}
  #sac-table .sac-native-open,#sac-table .sac-native-details{width:auto!important;min-width:0!important;min-height:44px!important;padding:4px 8px!important;font-size:12px!important;line-height:1.2;border-radius:7px;box-shadow:none!important;margin:0!important}
- #sac-table .sac-native-open{background:#ffc44f;color:#09294d;border:0;font-weight:700}
+ #sac-table .sac-native-open{background:#fffaf0;color:#74521a;border:1px solid #ead5a4;font-weight:500;position:relative;min-height:32px!important;padding:3px 9px!important;border-radius:6px}
+ #sac-table .sac-native-open::after{content:"";position:absolute;inset:-6px 0}
  #sac-table .sac-native-details{background:transparent;color:#526b82;border:0}
  #sac-table tbody tr.sac-native-row.sac-expanded>td[data-sac-label]::before{display:block!important}
  #sac-table tbody tr.sac-native-row.sac-expanded>td.sac-mobile-plan::before{display:none!important}
