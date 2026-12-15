@@ -1683,11 +1683,11 @@ function billingSummaryRender(rows){
    const isNegative=sum('margin')<0;card.classList.add(isNegative?'billing-summary-expense':'billing-summary-revenue');
    card.classList.add('billing-summary-result');
   }else card.classList.add('billing-summary-neutral');
-  card.append(small,strong);root.append(card);
+  card.dataset.billingMetric=key;card.append(small,strong);root.append(card);
  }
  const pending=rows.filter(r=>r.toll==null||r.freight==null||r.revenue==null||r.totalTaxes==null||r.aver==null||r.adminCost==null||r.operatingCost==null||r.cteCost==null).length;
  const warning=document.createElement('p');warning.className='billing-summary-warning';warning.textContent='Resumo de todas as rotas filtradas (não apenas da página). '+(pending?pending+' rota(s) com valores pendentes: totais financeiros parciais. ':'')+'Margem gerencial estimada. Os valores ainda não estão congelados por quitação.';
- root.append(warning);
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='billing-mobile-summary-toggle secondary';const sync=()=>{const expanded=root.classList.contains('billing-summary-expanded');toggle.textContent=expanded?'Recolher indicadores':'Demais indicadores financeiros ▾';toggle.setAttribute('aria-expanded',String(expanded));};toggle.onclick=()=>{root.classList.toggle('billing-summary-expanded');sync();};sync();root.append(toggle,warning);
 }
 function billingStyleMargin(tr,margin,revenue){
  for(const index of [25,26]){const cell=tr.children[index];if(!cell)continue;cell.classList.remove('billing-margin-positive','billing-margin-warning','billing-margin-negative');if(margin==null||!revenue)continue;cell.classList.add(margin<0?'billing-margin-negative':margin/revenue<0.15?'billing-margin-warning':'billing-margin-positive');}
@@ -2142,6 +2142,15 @@ function billingPaymentFooter(rows,start){
  const header=t.querySelector('thead tr');if(!header)return;
  if(!header.querySelector('.billing-balance-col')){for(const name of ['Quitações pagas','Saldo a pagar']){const th=document.createElement('th');th.className='billing-balance-col';th.textContent=name;header.append(th);}}
  t.querySelectorAll('tbody tr').forEach((tr,i)=>{const st=payRowState(rows[start+i]);tr.querySelectorAll('.billing-balance-col').forEach(x=>x.remove());for(const v of [st.settled,st.balance]){const td=tr.insertCell();td.className='billing-balance-col';td.textContent=payCurrency(v);}});
+ t.querySelectorAll('tbody tr').forEach(tr=>{
+  tr.classList.add('billing-mobile-row');
+  Array.from(tr.cells).forEach((td,i)=>{td.dataset.billingLabel=header.cells[i]?.textContent||'';});
+  if(!tr.querySelector('.billing-mobile-details')){
+   const btn=document.createElement('button');btn.type='button';btn.className='billing-mobile-details secondary';btn.textContent='Detalhes ▾';btn.setAttribute('aria-expanded','false');
+   btn.onclick=()=>{const expanded=tr.classList.toggle('billing-mobile-expanded');btn.textContent=expanded?'Recolher ▴':'Detalhes ▾';btn.setAttribute('aria-expanded',String(expanded));};
+   tr.cells[0].append(btn);
+  }
+ });
  if(t.tFoot)t.tFoot.remove();const tr=t.createTFoot().insertRow();const a=payAggregate(rows);const sum=k=>rows.reduce((n,r)=>n+Number(r[k]||0),0);const values={3:sum('cityCount'),6:billingKg(sum('weight')),7:billingMoney(sum('goods')),8:sum('deliveries'),12:billingMoney(a.freight),13:billingMoney(a.toll),14:billingMoney(a.comp),15:billingMoney(sum('advance')),16:billingMoney(a.paid),17:billingMoney(sum('total')),18:billingMoney(sum('revenue')),19:billingMoney(sum('icms')),20:billingMoney(sum('otherTaxes')),21:billingMoney(sum('totalTaxes')),22:billingMoney(sum('aver')),23:billingMoney(sum('operatingCost')),24:billingMoney(sum('adminCost')),25:billingMoney(sum('cteCost')),26:billingMoney(sum('margin')),28:billingMoney(a.settled),29:billingMoney(a.balance)};
  for(let i=0;i<header.cells.length;i++){const td=tr.insertCell();td.textContent=i===1?'TOTAL FILTRADO':String(values[i]??'');td.title='Todas as rotas filtradas; valores ausentes não somados.';}
 }
@@ -2338,3 +2347,11 @@ $('calendar-add').onclick=async()=>{
  }catch(e){$('calendar-feedback').textContent='Não foi possível salvar: '+e.message+' (verifique as políticas de acesso/RLS).';}
  finally{btn.disabled=false;}
 };
+
+ // Mobile financeiro: controles originais permanecem ativos.
+ {
+ const panel=$('panel-billing'),filters=panel.querySelector('.billing-filter-grid');
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='billing-mobile-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');
+ toggle.onclick=()=>{const expanded=filters.classList.toggle('billing-filters-expanded');toggle.textContent=expanded?'Recolher filtros':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(expanded));};
+ panel.querySelector('.head').append(toggle);
+ }
