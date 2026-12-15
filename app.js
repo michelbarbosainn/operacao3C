@@ -89,8 +89,16 @@ async function refreshMetrics(){const a=await rpc('pcd_dashboard');$('metric-rou
 async function showTab(t){if((t==='billing'||t==='management')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 const sacFilters=document.querySelector('#panel-sac .route-compact-filters');
-if(sacFilters){const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');sacFilters.before(toggle);toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');toggle.textContent=open?'Recolher filtros ▴':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(open));};}
+if(sacFilters){const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');document.querySelector('#panel-sac .gm-sac-actions').append(toggle);toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');toggle.textContent=open?'Recolher filtros ▴':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(open));};}
 
+const sacDateInput=$('sac-date');
+if(sacDateInput){
+ const dateWrap=document.createElement('div');dateWrap.className='sac-date-wrap';
+ const dateText=document.createElement('span');dateText.className='sac-date-display';dateText.setAttribute('aria-hidden','true');
+ sacDateInput.before(dateWrap);dateWrap.append(sacDateInput,dateText);
+ const syncSacDate=()=>{dateText.textContent=sacDateInput.value?sacDateInput.value.split('-').reverse().join('/'):'DD/MM/AAAA';};
+ sacDateInput.addEventListener('input',syncSacDate);sacDateInput.addEventListener('change',syncSacDate);syncSacDate();
+}
 const sideToggle=$('sidebar-toggle'),cadToggle=$('cadastros-toggle'),cadMenu=$('cadastros-submenu');
 sideToggle.onclick=()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');sideToggle.title=collapsed?'Expandir menu':'Recolher menu';sideToggle.querySelector('span').textContent=collapsed?'Expandir menu':'Recolher menu';};
 $('tolls-nav').onclick=()=>message('Cadastro de pedágios: módulo ainda não disponível nesta versão.');
