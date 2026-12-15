@@ -88,6 +88,13 @@ const topNum=n=>Number(n||0).toLocaleString('pt-BR');
 async function refreshMetrics(){const a=await rpc('pcd_dashboard');$('metric-routes').textContent=a.total_routes;const day=$('availability-date').value||today();drivers=await rpc('pcd_v8_drivers',{p_date:day});$('metric-drivers').textContent=drivers.length;$('metric-available').textContent=drivers.filter(d=>d.day_status==='DISPONIVEL').length;$('metric-assigned').textContent=drivers.filter(d=>d.day_status==='PROGRAMADO').length;topKpiUpdate('import',[topNum(a.total_routes),topNum(drivers.length),topNum(drivers.filter(d=>d.day_status==='DISPONIVEL').length),topNum(drivers.filter(d=>d.day_status==='PROGRAMADO').length),'—','—']);}
 async function showTab(t){if((t==='billing'||t==='management')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+const programPanel=document.querySelector('#panel-routes');
+if(programPanel){
+ const filters=programPanel.querySelector('.route-compact-filters');
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='program-mobile-toggle secondary';toggle.textContent='Filtros adicionais';toggle.setAttribute('aria-expanded','false');
+ programPanel.querySelector('.head .row').append(toggle);
+ toggle.onclick=()=>{const expanded=filters.classList.toggle('program-filters-expanded');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Recolher filtros':'Filtros adicionais';};
+}
 const sacFilters=document.querySelector('#panel-sac .route-compact-filters');
 if(sacFilters){const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');document.querySelector('#panel-sac .gm-sac-actions').append(toggle);toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');toggle.textContent=open?'Recolher filtros ▴':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(open));};}
 
@@ -608,6 +615,18 @@ async function loadRoutes(which){
   }
   if(which==='routes'){
    const driverCell=tr.children[10],edit=document.createElement('button');edit.className='driver-picker-trigger';edit.textContent=(status==='NÃO EMBARCOU'?'Não embarcou':r.driver_name||'Selecionar motorista')+'  ▾';edit.disabled=!r.is_active;edit.title='Escolher motorista ou registrar não embarque';edit.onclick=()=>inlineAssign(r,driverCell);driverCell.textContent='';driverCell.append(edit);
+   tr.classList.add('program-mobile-row');
+   Array.from(tr.children).forEach((td,j)=>td.dataset.programLabel=headers[j]);
+   const card=document.createElement('div');card.className='program-mobile-card';
+   const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
+   const head=make('program-mobile-head','');head.append(make('program-mobile-plan','PLANO '+(r.plan_number||'—')),make('program-mobile-date',brDate(r.route_date)));
+   const name=make('program-mobile-driver',r.driver_name||'Motorista não informado');
+   const meta=make('program-mobile-meta',[r.gross_weight==null?'— kg':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg',r.city||'—',r.plate||'—'].join(' · '));
+   const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status',status));
+   const action=document.createElement('button');action.type='button';action.textContent='Editar escala';action.disabled=edit.disabled;action.onclick=()=>{tr.classList.add('program-expanded');edit.click();};
+   const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('program-expanded');details.textContent=expanded?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(expanded));};
+   foot.append(action,details);card.append(head,name,meta,foot);tr.children[0].append(card);
+
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];
    const select=document.createElement('select');select.className='sac-inline-select sac-status-select';
