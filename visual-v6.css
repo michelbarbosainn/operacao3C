@@ -779,3 +779,20 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #modalbg #modal-close{min-height:44px}
  body:has(#modalbg:not(.hidden)){overflow:hidden}
 }
+
+/* SAC mobile cards: retain original row controls and route bindings */
+.sac-mobile-open{display:none}
+@media(max-width:740px){
+ #sac-table{overflow:visible!important;min-width:0;max-width:100%;border:0}
+ #sac-table table,#sac-table tbody{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important}
+ #sac-table thead,#sac-table colgroup{display:none!important}
+ #sac-table tbody tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;margin:0 0 12px;border:1px solid #d6e1ed;border-radius:12px;background:white;min-width:0}
+ #sac-table tbody td{display:block!important;width:auto!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere;padding:4px!important;border:0!important;position:static!important;text-align:left}
+ #sac-table tbody td[data-sac-label]::before{content:attr(data-sac-label);display:block;font-size:11px;color:#526b82;margin-bottom:4px;font-weight:600}
+ #sac-table tbody td:nth-child(7){grid-row:1;grid-column:1/-1;font-weight:700}
+ #sac-table tbody td:nth-child(12){grid-row:2;grid-column:1/-1;font-weight:700}
+ #sac-table tbody td:nth-child(1){grid-row:3;grid-column:1/-1}
+ #sac-table .sac-mobile-open{display:block;width:100%;min-height:44px;margin-top:8px;background:#ffc44f;color:#092b50;border:0;border-radius:8px;font-weight:700}
+ #sac-table :is(button,select){max-width:100%;white-space:normal}
+ #panel-sac input[type=date]{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+}
