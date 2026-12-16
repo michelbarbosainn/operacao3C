@@ -1125,3 +1125,11 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 #pay-queue-table tbody tr[data-cp-status="waiting"] td:nth-child(8),#pay-queue-table tbody tr[data-cp-status="partial"] td:nth-child(8){font-weight:700;color:#9a5310}
 #pay-queue-table .pay-row-actions{white-space:nowrap}
 @media(max-width:740px){#pay-queue-table .cp-sort-toolbar{position:static}#pay-queue-table .pay-row-actions{white-space:normal}}
+
+#pay-queue-modal.cp-standalone:not(.hidden){position:static!important;display:block!important;background:none!important;padding:0!important;inset:auto!important}
+#pay-queue-modal.cp-standalone .payment-dialog{width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;padding:0!important;box-shadow:none!important}
+#panel-accounts-payable #pay-queue-table{max-height:65vh}
+#pay-queue-table tbody tr[data-cp-status] td:nth-child(9){font-weight:700}
+#pay-queue-table input[type=checkbox]{width:18px;height:18px}
+#pay-queue-table .cp-sort-toolbar{flex-wrap:wrap}
+@media(max-width:740px){#pay-queue-table .cp-sort-toolbar{grid-template-columns:1fr 1fr}#pay-queue-table .cp-sort-toolbar button:nth-child(3){grid-column:1/-1}#panel-accounts-payable #pay-queue-table{max-height:none}}
