@@ -1100,3 +1100,10 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #payment-overview-table tfoot tr.closing-driver-summary>td{display:block!important;min-width:0!important;width:auto!important;white-space:normal!important}
  #payment-overview-table tfoot tr.closing-driver-summary>td:nth-child(n+3):nth-child(-n+5){display:none!important}
 }
+
+.closing-sort-toolbar{display:flex;align-items:end;gap:8px;margin:8px 0;flex-wrap:wrap}
+.closing-sort-toolbar label{display:grid;gap:4px;min-width:0}
+.closing-sort-toolbar select{max-width:100%}
+.closing-sort-header{background:transparent!important;color:inherit!important;border:0!important;padding:4px!important;font:inherit;cursor:pointer;white-space:normal;text-align:inherit;box-shadow:none!important}
+.closing-sort-header span{white-space:nowrap}
+@media(max-width:740px){.closing-sort-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto}.closing-sort-toolbar select{width:100%}.closing-sort-toolbar button{min-height:44px}}
