@@ -1496,7 +1496,7 @@ async function billingSaveAddition(routeId,amount,reason){
 const billingNumber=n=>n==null||n===''?null:Number(n);
 const billingKg=n=>n==null||n===''?'—':Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg';
 async function billingDriverProfiles(date){try{const list=await rpc('pcd_v8_drivers',{p_date:date||new Date().toISOString().slice(0,10)});return Array.isArray(list)?list:[];}catch(e){console.warn('Perfil embarcado não disponível:',e);return [];}}
-const billingReasonOptions=['DISTÂNCIA DA ROTA','COMPLEXIDADE DA ROTA','ESPERA','BONIFICAÇÃO'];
+const billingReasonOptions=['DISTÂNCIA DA ROTA','COMPLEXIDADE DA ROTA','ESPERA','BONIFICAÇÃO','DIFERENÇA TARIFÁRIA DE PERFIL'];
 // Consulta operacional de cidades: usa as mesmas notas e tabela de faixas do Faturamento.
 // Não modifica rotas, valores nem tabelas financeiras.
 async function openProgrammingCities(r){
@@ -2075,7 +2075,8 @@ async function loadBilling(){requireFinanceOwner();
   const margin=revenue==null||total==null||totalTaxes==null||aver==null||adminCost==null||operatingCost==null||cteCost==null?null:revenue-total-totalTaxes-aver-adminCost-operatingCost-cteCost;
   const marginPct=margin==null||revenue===0?null:margin/revenue*100;
   result.push([plan,billingBR(dateKey),cityList.length,decisive?.routeCity||'—',decisive?.band??'—',billingKg(weight),billingMoney(invoiceValues.get(plan)?.sum??null),deliveries,r.driver_name||'—',r.plate||'—',embarkedProfile||'Não identificado',billingMoney(freight),toll==null?'Cadastrar pedágio':billingMoney(toll),billingMoney(comp.amount),billingMoney(advance),billingMoney(0),billingMoney(total),billingMoney(revenue),billingMoney(icms),billingMoney(otherTaxes),billingMoney(totalTaxes),billingMoney(aver),billingMoney(operatingCost),billingMoney(adminCost),billingMoney(cteCost),billingMoney(margin),marginPct==null?'Pendente':marginPct.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%']);
-  metadata.push({id,freight,toll,plan,city:decisive?.routeCity||'',details,contractedProfile,embarkedProfile,revenue,totalTaxes,aver,adminCost,operatingCost,cteCost});
+  const profileDifference=embarkedProfile&&embarkedProfile!==contractedProfile&&freight!=null&&decisive?.freight_payable!=null?Math.max(0,Math.round((Number(decisive.freight_payable)-freight)*100)/100):0;
+  metadata.push({id,freight,toll,plan,profileDifference,city:decisive?.routeCity||'',details,contractedProfile,embarkedProfile,revenue,totalTaxes,aver,adminCost,operatingCost,cteCost});
   filterFacts.push({driver:String(r.driver_name||''),year:Number(String(dateKey).slice(0,4)),month:Number(String(dateKey).slice(5,7)),day:Number(String(dateKey).slice(8,10)),profile:prof,margin});
   summaryRows.push({id,plan,routeStatus:routeDisplayStatus(r),city:decisive?.routeCity||'',routeId:r.id,date:dateKey,driver:String(r.driver_name||''),plate:String(r.plate||''),cpf:null,cityCount:continuation?(deliveries===1?1:null):cityList.length,weight,operationalWeight:group.every(x=>x.gross_weight!=null)?weight:null,referenceKm:continuation?null:(decisive?.distance_km??null),deliveries,goods,freight,toll,comp:Number(comp.amount||0),advance,total,revenue,icms,otherTaxes,totalTaxes,aver,adminCost,operatingCost,cteCost,margin});
  }
@@ -2141,6 +2142,10 @@ async function loadBilling(){requireFinanceOwner();
   amount.addEventListener('blur',()=>{void commitComp();});
   reason.addEventListener('change',()=>{void commitComp();});
   tr.children[13].textContent='';const compInline=document.createElement('div');compInline.className='billing-comp-inline';compInline.append(amount,reason);tr.children[13].append(compInline);
+  if(meta.profileDifference>0&&!payNoBoard(filteredSummary[pageStart+i])&&!payRowState(filteredSummary[pageStart+i]).locked){
+   const suggest=document.createElement('button');suggest.type='button';suggest.className='secondary billing-profile-suggestion';suggest.textContent='Diferença '+billingMoney(meta.profileDifference);suggest.style.cssText='display:block;margin-top:4px;white-space:normal;font-size:11px';suggest.title=meta.embarkedProfile+' → '+meta.contractedProfile+' · diferença de frete, sem pedágio';
+   suggest.onclick=async()=>{if(busy)return;const existing=Number(billingComplements.get(meta.id)?.amount||0);if(existing>0){alert('Já existe um adicional nesta rota. Confira o valor e ajuste manualmente para evitar substituir ou duplicar o lançamento.');return;}if(!confirm('Aplicar '+billingMoney(meta.profileDifference)+' de diferença tarifária '+meta.embarkedProfile+' → '+meta.contractedProfile+' ao plano '+meta.plan+'?'))return;amount.value=meta.profileDifference.toFixed(2).replace('.',',');reason.disabled=false;reason.value='DIFERENÇA TARIFÁRIA DE PERFIL';await commitComp();};tr.children[13].append(suggest);
+  }
   if(meta.city){const cell=tr.children[3];cell.textContent='';const cityButton=document.createElement('button');cityButton.type='button';cityButton.className='billing-city-link';cityButton.textContent=meta.city;cityButton.title='Consultar cidades, distâncias e faixas do plano';cityButton.onclick=()=>{document.querySelector('#programming-city-summary').textContent='';billingCityDetails(meta.plan,meta.details);};cell.append(cityButton);}
   if(meta.toll==null&&meta.city){const td=tr.children[12];td.textContent='';const btn=document.createElement('button');btn.type='button';btn.className='billing-register-toll';btn.textContent='+ Cadastrar pedágio';btn.onclick=()=>billingOpenToll(meta.city,meta.plan);td.append(btn);}
   const initialMargin=meta.revenue==null||meta.freight==null||meta.toll==null||meta.totalTaxes==null||meta.aver==null||meta.adminCost==null||meta.operatingCost==null||meta.cteCost==null?null:meta.revenue-meta.freight-meta.toll-Number(c.amount||0)-meta.totalTaxes-meta.aver-meta.adminCost-meta.operatingCost-meta.cteCost;
