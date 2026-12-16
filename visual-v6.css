@@ -1077,3 +1077,26 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #billing-fortnight{max-width:100%}
  #panel-billing .billing-filter-grid:not(.billing-filters-expanded)>div:nth-child(4){display:block!important;grid-column:1/-1}
 }
+
+/* 5.1 Closing center — primary financial figures */
+.closing-batch-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;background:#f1f5f9;border-radius:8px;margin:8px 0}
+.closing-batch-summary small,.closing-batch-summary strong{display:block;overflow-wrap:anywhere}
+.closing-batch-summary small{font-size:11px;color:#475569}
+.closing-batch-summary strong{font-size:15px;color:#173c58}
+.closing-batch-summary>p{grid-column:1/-1;color:#92400e;margin:0}
+#payment-overview-table .closing-driver-summary>td:nth-child(9){font-weight:700;color:#176348}
+@media(max-width:740px){
+ .closing-batch-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #payment-overview-table tbody>tr.closing-driver-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(1){grid-column:1/-1;order:-3}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(6){order:-2}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(7){order:-2}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(8){order:-1}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(9){order:-1;font-size:17px!important}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(n+3):nth-child(-n+5){display:none!important}
+ #payment-overview-table tr.pay-inline-row,#payment-overview-table tr.pay-inline-row>td{display:block!important;width:100%!important;min-width:0!important;padding:0!important}
+ #payment-overview-table .pay-inline-panel{min-width:0!important;width:100%!important}
+ #payment-overview-table tfoot tr.closing-driver-summary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #payment-overview-table tfoot tr.closing-driver-summary>td{display:block!important;min-width:0!important;width:auto!important;white-space:normal!important}
+ #payment-overview-table tfoot tr.closing-driver-summary>td:nth-child(n+3):nth-child(-n+5){display:none!important}
+}
