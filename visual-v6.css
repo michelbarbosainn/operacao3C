@@ -1107,3 +1107,15 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 .closing-sort-header{background:transparent!important;color:inherit!important;border:0!important;padding:4px!important;font:inherit;cursor:pointer;white-space:normal;text-align:inherit;box-shadow:none!important}
 .closing-sort-header span{white-space:nowrap}
 @media(max-width:740px){.closing-sort-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto}.closing-sort-toolbar select{width:100%}.closing-sort-toolbar button{min-height:44px}}
+
+/* 5.1.5 — Operational + financial */
+.billing-operational-view table :is(th,td):is(:nth-child(6),:nth-child(8),:nth-child(11),:nth-child(16),:nth-child(n+19):nth-child(-n+28)){display:none}
+.billing-operational-view table{min-width:1580px!important}
+.billing-financial-view table :is(th,td):nth-child(31){display:none}
+@media(max-width:740px){
+ #billing-table.billing-operational-view tr.billing-mobile-row:not(.billing-mobile-expanded)>td:is(:nth-child(4),:nth-child(7),:nth-child(9),:nth-child(12),:nth-child(30),:nth-child(31)){display:block!important}
+ #billing-table tr.billing-mobile-row:not(.billing-mobile-expanded)>td:nth-child(30){display:block!important}
+ #billing-table.billing-financial-view tr.billing-mobile-row>td:nth-child(31){display:none!important}
+ #billing-table tr.billing-mobile-row>td:nth-child(30){font-weight:700;color:#a33131}
+ #billing-table tr.billing-mobile-row>td:nth-child(31){font-weight:400;color:inherit}
+}
