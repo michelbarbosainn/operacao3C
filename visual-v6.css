@@ -1119,3 +1119,9 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #billing-table tr.billing-mobile-row>td:nth-child(30){font-weight:700;color:#a33131}
  #billing-table tr.billing-mobile-row>td:nth-child(31){font-weight:400;color:inherit}
 }
+
+#pay-queue-table .cp-sort-toolbar{padding:8px;background:#f4f8fb;margin:0;position:sticky;left:0}
+#pay-queue-table thead th{position:sticky;top:0;z-index:2;background:#e8f1f7}
+#pay-queue-table tbody tr[data-cp-status="waiting"] td:nth-child(8),#pay-queue-table tbody tr[data-cp-status="partial"] td:nth-child(8){font-weight:700;color:#9a5310}
+#pay-queue-table .pay-row-actions{white-space:nowrap}
+@media(max-width:740px){#pay-queue-table .cp-sort-toolbar{position:static}#pay-queue-table .pay-row-actions{white-space:normal}}
