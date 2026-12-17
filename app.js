@@ -1984,7 +1984,16 @@ $('cp-refresh').onclick=payQueueOpen;
 $('pay-queue-open').onclick=payQueueOpen;
 $('pay-queue-close').onclick=()=>{$('pay-queue-modal').classList.add('hidden');if(tab==='accounts-payable'){showTab('billing');return;}loadBilling().catch(e=>message('Falha ao atualizar faturamento: '+e.message,true));};
 let billingSortIndex=null,billingSortAsc=true;
-async function loadBilling(){requireFinanceOwner();
+let billingSnapshot=null,billingInFlight=null,billingWrites=0;
+async function loadBilling(local=false){requireFinanceOwner();
+ if(billingWrites)throw Error('Aguarde o salvamento do adicional e tente novamente.');
+ if(billingInFlight){await billingInFlight;return loadBilling(local);}
+ if(local===true&&billingSnapshot&&Date.now()-billingSnapshot.at<30000){renderBillingSnapshot(billingSnapshot);return;}
+ billingSnapshot=null;
+ billingInFlight=buildBillingSnapshot();
+ try{await billingInFlight;}finally{billingInFlight=null;}
+}
+async function buildBillingSnapshot(){requireFinanceOwner();
  const dateFrom=$('billing-date-from')?.value||'',dateTo=$('billing-date-to')?.value||'';if(dateFrom&&dateTo&&dateFrom>dateTo)throw Error('A data inicial deve ser anterior ou igual à data final.');
  const search='',date=null; // Filtros financeiros aplicados após consolidação.
  // Consolidar o conjunto filtrado inteiro, não somente a página visível.
@@ -2077,6 +2086,13 @@ async function loadBilling(){requireFinanceOwner();
  updateOptions('billing-driver',[...new Set(filterFacts.map(x=>x.driver).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
  updateOptions('billing-year',[...new Set(filterFacts.map(x=>x.year).filter(Boolean))].sort((a,b)=>b-a));
  updateOptions('billing-profile',[...new Set(filterFacts.map(x=>x.profile).filter(Boolean))].sort());
+ billingSnapshot={result,metadata,summaryRows,filterFacts,at:Date.now()};
+ renderBillingSnapshot(billingSnapshot);
+}
+function renderBillingSnapshot(snapshot){
+ const {result,metadata,summaryRows,filterFacts}=snapshot;
+ const dateFrom=$('billing-date-from')?.value||'',dateTo=$('billing-date-to')?.value||'';
+ if(dateFrom&&dateTo&&dateFrom>dateTo)throw Error('A data inicial deve ser anterior ou igual à data final.');
  const criteria={paymentStatus:$('billing-payment-status').value,driver:$('billing-driver').value,year:$('billing-year').value,month:$('billing-month').value,fortnight:$('billing-fortnight').value,profile:$('billing-profile').value,margin:$('billing-margin').value};
  const keep=filterFacts.map((x,i)=>(!dateFrom||String(summaryRows[i].date||'').slice(0,10)>=dateFrom)&&(!dateTo||(summaryRows[i].date&&String(summaryRows[i].date).slice(0,10)<=dateTo))&&(!criteria.paymentStatus||payStatus(summaryRows[i])===criteria.paymentStatus)&&(!criteria.driver||x.driver===criteria.driver)&&(!criteria.year||x.year===Number(criteria.year))&&(!criteria.month||x.month===Number(criteria.month))&&(!criteria.fortnight||(criteria.fortnight==='1'?x.day>=1&&x.day<=15:x.day>=16))&&(!criteria.profile||x.profile===criteria.profile)&&(!criteria.margin||(criteria.margin==='positive'?x.margin!=null&&x.margin>0:criteria.margin==='negative'?x.margin!=null&&x.margin<0:criteria.margin==='zero'?x.margin===0:x.margin==null)));
  const indices=keep.map((v,i)=>v?i:-1).filter(i=>i>=0);
@@ -2118,7 +2134,7 @@ async function loadBilling(){requireFinanceOwner();
    const selectedReason=value>0?(reason.value||defaultReason):'';
    const previous=billingComplements.get(meta.id)||{amount:0,reason:''};
    if(Math.abs(Number(previous.amount||0)-value)<0.005&&(value===0||(previous.reason||defaultReason)===selectedReason)){amount.value=value>0?value.toFixed(2).replace('.',','):'';return;}
-   busy=true;amount.disabled=true;reason.disabled=true;amount.classList.add('billing-saving');
+   busy=true;billingWrites++;billingSnapshot=null;amount.disabled=true;reason.disabled=true;amount.classList.add('billing-saving');
    try{
     await billingSaveAddition(meta.id,value,selectedReason);
     billingComplements.set(meta.id,{amount:value,reason:selectedReason});
@@ -2127,7 +2143,7 @@ async function loadBilling(){requireFinanceOwner();
     update();
     amount.title='Adicional salvo no Supabase';
    }catch(e){message(e.message,true);restoreComp();}
-   finally{busy=false;amount.disabled=false;reason.disabled=value<=0;amount.classList.remove('billing-saving');}
+   finally{busy=false;billingWrites--;billingSnapshot=null;amount.disabled=false;reason.disabled=value<=0;amount.classList.remove('billing-saving');}
   };
   amount.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();amount.blur();}if(e.key==='Escape'){e.preventDefault();restoreComp();amount.blur();}});
   amount.addEventListener('blur',()=>{void commitComp();});
@@ -2150,7 +2166,7 @@ async function loadBilling(){requireFinanceOwner();
   bt.querySelectorAll('tbody tr').forEach((tr,i)=>{const state=payStatus(filteredSummary[pageStart+i]);const td=document.createElement('td');td.className='billing-payment-status';const dot=document.createElement('span');dot.className='payment-status-dot payment-status-'+state;const label={settled:'Liquidado',partial:'Parcialmente liquidado',pending:'Pendente de pagamento',notboarded:'Não embarcou — sem frete'}[state];dot.title=label;dot.setAttribute('role','img');dot.setAttribute('aria-label',label);td.append(dot,document.createTextNode(' '+label));tr.insertBefore(td,tr.firstChild);});
  }
  billingPaymentFooter(filteredSummary,pageStart);billingApplyView();
- const heads=Array.from(bt?.tHead?.rows[0]?.cells||[]);heads.forEach((th,i)=>{const label=th.textContent;const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(billingSortIndex===i?(billingSortAsc?' ↑':' ↓'):' ↕');th.setAttribute('aria-sort',billingSortIndex===i?(billingSortAsc?'ascending':'descending'):'none');th.replaceChildren(b);b.onclick=async()=>{if(billingSortIndex===i)billingSortAsc=!billingSortAsc;else{billingSortIndex=i;billingSortAsc=true;}billingPage=0;try{await loadBilling();}catch(e){message(e.message,true);}};});
+ const heads=Array.from(bt?.tHead?.rows[0]?.cells||[]);heads.forEach((th,i)=>{const label=th.textContent;const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(billingSortIndex===i?(billingSortAsc?' ↑':' ↓'):' ↕');th.setAttribute('aria-sort',billingSortIndex===i?(billingSortAsc?'ascending':'descending'):'none');th.replaceChildren(b);b.onclick=async()=>{if(billingSortIndex===i)billingSortAsc=!billingSortAsc;else{billingSortIndex=i;billingSortAsc=true;}billingPage=0;try{await loadBilling(true);}catch(e){message(e.message,true);}};});
  $('billing-page').textContent=`${filteredResult.length} rotas filtradas (${result.length} consolidadas no banco) · página ${billingPage+1}`;
  $('billing-prev').disabled=billingPage===0;$('billing-next').disabled=(billingPage+1)*50>=filteredResult.length;
 }
@@ -2294,11 +2310,11 @@ for(const id of ['management-rank-metric','management-min-routes'])$(id).addEven
 for(const id of ['management-from','management-to','management-driver','management-profile','management-city'])$(id).addEventListener('change',renderManagement);
 $('management-refresh').onclick=()=>loadManagement().catch(e=>message(e.message,true));
 $('management-clear').onclick=()=>{for(const id of ['management-from','management-to','management-driver','management-profile','management-city'])$(id).value='';renderManagement();};
-$('billing-filter').onclick=()=>{billingPage=0;loadBilling().catch(e=>message(e.message,true));};
-$('billing-clear').onclick=()=>{for(const id of ['billing-driver','billing-year','billing-month','billing-fortnight','billing-profile','billing-margin','billing-payment-status','billing-date-from','billing-date-to']){if($(id))$(id).value='';};billingPage=0;loadBilling().catch(e=>message(e.message,true));};
+$('billing-filter').onclick=()=>{billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
+$('billing-clear').onclick=()=>{for(const id of ['billing-driver','billing-year','billing-month','billing-fortnight','billing-profile','billing-margin','billing-payment-status','billing-date-from','billing-date-to']){if($(id))$(id).value='';};billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
 $('billing-refresh').onclick=()=>loadBilling().catch(e=>message(e.message,true));
-$('billing-prev').onclick=()=>{billingPage=Math.max(0,billingPage-1);loadBilling().catch(e=>message(e.message,true));};
-$('billing-next').onclick=()=>{billingPage++;loadBilling().catch(e=>message(e.message,true));};
+$('billing-prev').onclick=()=>{billingPage=Math.max(0,billingPage-1);loadBilling(true).catch(e=>message(e.message,true));};
+$('billing-next').onclick=()=>{billingPage++;loadBilling(true).catch(e=>message(e.message,true));};
 
 $('finance-refresh').onclick=()=>loadFinanceParams().catch(e=>message(e.message,true));
 
