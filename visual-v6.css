@@ -1077,3 +1077,59 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #billing-fortnight{max-width:100%}
  #panel-billing .billing-filter-grid:not(.billing-filters-expanded)>div:nth-child(4){display:block!important;grid-column:1/-1}
 }
+
+/* 5.1 Closing center — primary financial figures */
+.closing-batch-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;background:#f1f5f9;border-radius:8px;margin:8px 0}
+.closing-batch-summary small,.closing-batch-summary strong{display:block;overflow-wrap:anywhere}
+.closing-batch-summary small{font-size:11px;color:#475569}
+.closing-batch-summary strong{font-size:15px;color:#173c58}
+.closing-batch-summary>p{grid-column:1/-1;color:#92400e;margin:0}
+#payment-overview-table .closing-driver-summary>td:nth-child(9){font-weight:700;color:#176348}
+@media(max-width:740px){
+ .closing-batch-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #payment-overview-table tbody>tr.closing-driver-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(1){grid-column:1/-1;order:-3}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(6){order:-2}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(7){order:-2}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(8){order:-1}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(9){order:-1;font-size:17px!important}
+ #payment-overview-table tbody>tr.closing-driver-summary>td:nth-child(n+3):nth-child(-n+5){display:none!important}
+ #payment-overview-table tr.pay-inline-row,#payment-overview-table tr.pay-inline-row>td{display:block!important;width:100%!important;min-width:0!important;padding:0!important}
+ #payment-overview-table .pay-inline-panel{min-width:0!important;width:100%!important}
+ #payment-overview-table tfoot tr.closing-driver-summary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #payment-overview-table tfoot tr.closing-driver-summary>td{display:block!important;min-width:0!important;width:auto!important;white-space:normal!important}
+ #payment-overview-table tfoot tr.closing-driver-summary>td:nth-child(n+3):nth-child(-n+5){display:none!important}
+}
+
+.closing-sort-toolbar{display:flex;align-items:end;gap:8px;margin:8px 0;flex-wrap:wrap}
+.closing-sort-toolbar label{display:grid;gap:4px;min-width:0}
+.closing-sort-toolbar select{max-width:100%}
+.closing-sort-header{background:transparent!important;color:inherit!important;border:0!important;padding:4px!important;font:inherit;cursor:pointer;white-space:normal;text-align:inherit;box-shadow:none!important}
+.closing-sort-header span{white-space:nowrap}
+@media(max-width:740px){.closing-sort-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto}.closing-sort-toolbar select{width:100%}.closing-sort-toolbar button{min-height:44px}}
+
+/* 5.1.5 — Operational + financial */
+.billing-operational-view table :is(th,td):is(:nth-child(6),:nth-child(8),:nth-child(11),:nth-child(16),:nth-child(n+19):nth-child(-n+28)){display:none}
+.billing-operational-view table{min-width:1580px!important}
+.billing-financial-view table :is(th,td):nth-child(31){display:none}
+@media(max-width:740px){
+ #billing-table.billing-operational-view tr.billing-mobile-row:not(.billing-mobile-expanded)>td:is(:nth-child(4),:nth-child(7),:nth-child(9),:nth-child(12),:nth-child(30),:nth-child(31)){display:block!important}
+ #billing-table tr.billing-mobile-row:not(.billing-mobile-expanded)>td:nth-child(30){display:block!important}
+ #billing-table.billing-financial-view tr.billing-mobile-row>td:nth-child(31){display:none!important}
+ #billing-table tr.billing-mobile-row>td:nth-child(30){font-weight:700;color:#a33131}
+ #billing-table tr.billing-mobile-row>td:nth-child(31){font-weight:400;color:inherit}
+}
+
+#pay-queue-table .cp-sort-toolbar{padding:8px;background:#f4f8fb;margin:0;position:sticky;left:0}
+#pay-queue-table thead th{position:sticky;top:0;z-index:2;background:#e8f1f7}
+#pay-queue-table tbody tr[data-cp-status="waiting"] td:nth-child(8),#pay-queue-table tbody tr[data-cp-status="partial"] td:nth-child(8){font-weight:700;color:#9a5310}
+#pay-queue-table .pay-row-actions{white-space:nowrap}
+@media(max-width:740px){#pay-queue-table .cp-sort-toolbar{position:static}#pay-queue-table .pay-row-actions{white-space:normal}}
+
+#pay-queue-modal.cp-standalone:not(.hidden){position:static!important;display:block!important;background:none!important;padding:0!important;inset:auto!important}
+#pay-queue-modal.cp-standalone .payment-dialog{width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;padding:0!important;box-shadow:none!important}
+#panel-accounts-payable #pay-queue-table{max-height:65vh}
+#pay-queue-table tbody tr[data-cp-status] td:nth-child(9){font-weight:700}
+#pay-queue-table input[type=checkbox]{width:18px;height:18px}
+#pay-queue-table .cp-sort-toolbar{flex-wrap:wrap}
+@media(max-width:740px){#pay-queue-table .cp-sort-toolbar{grid-template-columns:1fr 1fr}#pay-queue-table .cp-sort-toolbar button:nth-child(3){grid-column:1/-1}#panel-accounts-payable #pay-queue-table{max-height:none}}
