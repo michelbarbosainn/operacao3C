@@ -1986,20 +1986,19 @@ $('pay-queue-close').onclick=()=>{$('pay-queue-modal').classList.add('hidden');i
 let billingSortIndex=null,billingSortAsc=true;
 async function loadBilling(){requireFinanceOwner();
  const dateFrom=$('billing-date-from')?.value||'',dateTo=$('billing-date-to')?.value||'';if(dateFrom&&dateTo&&dateFrom>dateTo)throw Error('A data inicial deve ser anterior ou igual à data final.');
- await Promise.all([financeGetParams(),billingGetCosts(),billingLoadAdditions()]);
  const search='',date=null; // Filtros financeiros aplicados após consolidação.
  // Consolidar o conjunto filtrado inteiro, não somente a página visível.
- const data=await v13FetchAll(search);
+ const [data,continuityResult]=await Promise.all([v13FetchAll(search),db.from('pcd_route_continuities').select('route_id,responsibility,action').limit(10000),financeGetParams(),billingGetCosts(),billingLoadAdditions(),payLoadRecords()]);
  billingTotal=data.length;
- const {data:continuityRows,error:continuityError}=await db.from('pcd_route_continuities')
-  .select('route_id,responsibility,action').limit(10000);
+ const {data:continuityRows,error:continuityError}=continuityResult;
  if(continuityError)throw Error('Não foi possível consultar as regras financeiras da continuidade: '+continuityError.message);
  const continuityByRoute=new Map((continuityRows||[]).map(x=>[Number(x.route_id),x]));
  const missingContinuities=data.filter(x=>x.parent_route_id!=null&&['CONTINUIDADE','TRANSFERENCIA'].includes(String(x.duplicate_kind||'').toUpperCase())&&!continuityByRoute.has(Number(x.id)));
  if(missingContinuities.length)throw Error('Há rotas derivadas sem classificação financeira. Faturamento bloqueado para evitar duplicidade.');
 
  const billingTotalEl=$('billing-total');if(billingTotalEl)billingTotalEl.textContent=billingTotal;
- const notes=await billingInvoices(data.map(r=>r.plan_number));
+ const readRates=async(table,columns)=>{const rows=[];for(let offset=0;;offset+=1000){const {data,error}=await db.from(table).select(columns).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)return rows;}};
+ const [notes,driverProfiles,cityRates,tollRates]=await Promise.all([billingInvoices(data.map(r=>r.plan_number)),billingDriverProfiles(date||data[0]?.route_date||data[0]?.loading_on),readRates('pcd_billing_city_rates','city,band,vehicle_profile,freight_payable,revenue_reference,distance_km'),readRates('pcd_billing_tolls','city,amount')]);
  const invoiceValues=new Map(),invoiceKeys=new Map();
  for(const n of notes){
   const plan=String(n.plan_number||'');
@@ -2012,31 +2011,13 @@ async function loadBilling(){requireFinanceOwner();
  }
  const invoiceCities=new Map();for(const n of notes){const k=String(n.plan_number||'');if(!invoiceCities.has(k))invoiceCities.set(k,new Set());if(n.city)invoiceCities.get(k).add(billingNorm(n.city));}
  const cities=[...new Set([...notes.map(n=>billingNorm(n.city)),...data.map(r=>billingNorm(r.city))].filter(Boolean))];
- const driverProfiles=await billingDriverProfiles(date||data[0]?.route_date||data[0]?.loading_on);
+ 
  const driversByPlate=new Map(driverProfiles.filter(x=>x.plate).map(x=>[billingNorm(x.plate).replace(/[^A-Z0-9]/g,''),x]));
  const driversByName=new Map(driverProfiles.filter(x=>x.name).map(x=>[billingNorm(x.name),x]));
- const cityRates=[],tollRates=[],exceptions=[];
- // Normalização em JS: evita perder cidades com diferenças de acentuação/capitalização.
- // A correspondência por cidade deve ser normalizada (acentos e apóstrofos).
- // Consultar as tabelas por páginas evita perder nomes com grafias diferentes.
- if(cities.length){
-  for(let offset=0;;offset+=1000){
-   const {data:rr,error}=await db.from('pcd_billing_city_rates')
-    .select('city,band,vehicle_profile,freight_payable,revenue_reference,distance_km')
-    .range(offset,offset+999);
-   if(error)throw error;
-   cityRates.push(...(rr||[]));
-   if(!rr||rr.length<1000)break;
-  }
-  for(let offset=0;;offset+=1000){
-   const {data:tt,error}=await db.from('pcd_billing_tolls')
-    .select('city,amount').range(offset,offset+999);
-   if(error)throw error;
-   tollRates.push(...(tt||[]));
-   if(!tt||tt.length<1000)break;
-  }
- }
-
+ const exceptions=[];
+ const rateIndex=new Map(),tollIndex=new Map();
+ for(const x of cityRates){const k=billingCityKey(x.city)+'|'+billingNorm(x.vehicle_profile);if(!rateIndex.has(k))rateIndex.set(k,[]);rateIndex.get(k).push(x);}
+ for(const x of tollRates){const k=billingCityKey(x.city);if(!tollIndex.has(k))tollIndex.set(k,[]);tollIndex.get(k).push(x);}
  const supplier='';if(supplier){const {data:ee,error}=await db.from('pcd_billing_supplier_rates').select('supplier_name,vehicle_profile,band,amount,effective_from,effective_until').eq('supplier_name',supplier).limit(500);if(error)throw error;exceptions.push(...(ee||[]));}
  $('billing-rates-status').textContent=cityRates.length?'Disponível':'Sem correspondência';$('billing-tolls-status').textContent=tollRates.length?'Disponível':'Sem correspondência';
  const grouped=new Map();for(const r of data){const key=r.parent_route_id!=null?'CONTINUIDADE|'+String(r.id):String(r.plan_number)+'|'+String(r.route_date||r.loading_on||'')+'|'+String(r.vehicle_profile||'');if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
@@ -2046,13 +2027,13 @@ async function loadBilling(){requireFinanceOwner();
   const driver=driversByPlate.get(billingNorm(r.plate).replace(/[^A-Z0-9]/g,''))||driversByName.get(billingNorm(r.driver_name));
   const embarkedProfile=driver?.profile?billingNorm(driver.profile):null;
   const prof=embarkedProfile||contractedProfile;
-  const matched=cityList.flatMap(city=>cityRates.filter(x=>billingCityKey(x.city)===billingCityKey(city)&&billingNorm(x.vehicle_profile)===contractedProfile).map(x=>({...x,routeCity:city})));
-  const payRates=cityList.flatMap(city=>cityRates.filter(x=>billingCityKey(x.city)===billingCityKey(city)&&billingNorm(x.vehicle_profile)===prof).map(x=>({...x,routeCity:city}))); 
+  const matched=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+contractedProfile)||[]).map(x=>({...x,routeCity:city})));
+  const payRates=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+prof)||[]).map(x=>({...x,routeCity:city}))); 
   matched.sort((x,y)=>Number(y.distance_km||0)-Number(x.distance_km||0)||Number(y.band)-Number(x.band));const decisive=matched[0];
   const dateKey=r.route_date||r.loading_on||'';
   const payableRate=decisive?payRates.filter(x=>Number(x.band)===Number(decisive.band)).sort((a,b)=>Number(b.distance_km||0)-Number(a.distance_km||0))[0]:null;
   const override=decisive?exceptions.filter(x=>billingNorm(x.vehicle_profile)===prof&&Number(x.band)===Number(decisive.band)&&(!dateKey||x.effective_from<=dateKey)&&(!x.effective_until||x.effective_until>=dateKey)).sort((a,b)=>String(b.effective_from).localeCompare(String(a.effective_from)))[0]:null;
-  const cityTolls=decisive?tollRates.filter(x=>billingCityKey(x.city)===billingCityKey(decisive.routeCity)):[];
+  const cityTolls=decisive?(tollIndex.get(billingCityKey(decisive.routeCity))||[]):[];
   const toll=cityTolls.length?Number(cityTolls[0].amount)*billingTollMultiplier(prof):null;
   const freight=override?Number(override.amount):payableRate?Number(payableRate.freight_payable):null;
   const revenueBase=decisive?.revenue_reference==null?null:Number(decisive.revenue_reference);
@@ -2096,7 +2077,6 @@ async function loadBilling(){requireFinanceOwner();
  updateOptions('billing-driver',[...new Set(filterFacts.map(x=>x.driver).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
  updateOptions('billing-year',[...new Set(filterFacts.map(x=>x.year).filter(Boolean))].sort((a,b)=>b-a));
  updateOptions('billing-profile',[...new Set(filterFacts.map(x=>x.profile).filter(Boolean))].sort());
- await payLoadRecords();
  const criteria={paymentStatus:$('billing-payment-status').value,driver:$('billing-driver').value,year:$('billing-year').value,month:$('billing-month').value,fortnight:$('billing-fortnight').value,profile:$('billing-profile').value,margin:$('billing-margin').value};
  const keep=filterFacts.map((x,i)=>(!dateFrom||String(summaryRows[i].date||'').slice(0,10)>=dateFrom)&&(!dateTo||(summaryRows[i].date&&String(summaryRows[i].date).slice(0,10)<=dateTo))&&(!criteria.paymentStatus||payStatus(summaryRows[i])===criteria.paymentStatus)&&(!criteria.driver||x.driver===criteria.driver)&&(!criteria.year||x.year===Number(criteria.year))&&(!criteria.month||x.month===Number(criteria.month))&&(!criteria.fortnight||(criteria.fortnight==='1'?x.day>=1&&x.day<=15:x.day>=16))&&(!criteria.profile||x.profile===criteria.profile)&&(!criteria.margin||(criteria.margin==='positive'?x.margin!=null&&x.margin>0:criteria.margin==='negative'?x.margin!=null&&x.margin<0:criteria.margin==='zero'?x.margin===0:x.margin==null)));
  const indices=keep.map((v,i)=>v?i:-1).filter(i=>i>=0);
