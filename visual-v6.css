@@ -1133,3 +1133,7 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 #pay-queue-table input[type=checkbox]{width:18px;height:18px}
 #pay-queue-table .cp-sort-toolbar{flex-wrap:wrap}
 @media(max-width:740px){#pay-queue-table .cp-sort-toolbar{grid-template-columns:1fr 1fr}#pay-queue-table .cp-sort-toolbar button:nth-child(3){grid-column:1/-1}#panel-accounts-payable #pay-queue-table{max-height:none}}
+
+/* Reserve billing summary space during initial loading. */
+@media(min-width:741px){#billing-stats:not(.hidden){min-height:140px;align-content:start}}
+#billing-stats:empty::before{content:'Carregando indicadores financeiros…';display:block;padding:16px;color:#64748b;grid-column:1/-1}
