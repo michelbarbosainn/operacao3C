@@ -2216,6 +2216,26 @@ async function loadManagement(){
  renderManagement();
  void loadManagementIBGE();
 }
+
+let dailySort='date',dailyAsc=false;
+function renderDailyProfitability(rows){
+ const fields=[['date','Data'],['count','Rotas'],['revenue','Receita bruta'],['margin','Margem R$'],['pct','Margem %'],['deliveries','Entregas'],['weight','Peso (kg)'],['freight','Frete a pagar'],['toll','Pedágios'],['comp','Adicionais'],['total','Total a pagar'],['operatingCost','Desp. operacionais'],['adminCost','Desp. administrativas'],['icms','ICMS'],['aver','Averbação'],['cteCost','Emissão CT-e'],['goods','Valor mercadoria'],['pending','Pendências']];
+ const numeric=fields.slice(1).map(x=>x[0]).filter(k=>!['count','pct','pending'].includes(k));
+ const aggregate=arr=>{const g={count:arr.length,pending:arr.filter(r=>['toll','freight','revenue','totalTaxes','aver','adminCost','operatingCost','cteCost'].some(k=>r[k]==null)).length};for(const k of numeric)g[k]=arr.reduce((n,r)=>n+(Number(r[k])||0),0);g.pct=g.revenue?100*g.margin/g.revenue:null;return g;};
+ const groups=new Map();for(const r of rows){const d=String(r.date||'').slice(0,10);if(!groups.has(d))groups.set(d,[]);groups.get(d).push(r);}
+ const days=[...groups].map(([date,arr])=>({date,...aggregate(arr)}));
+ days.sort((a,b)=>{const x=a[dailySort],y=b[dailySort];if(x==null)return y==null?0:1;if(y==null)return -1;return (dailyAsc?1:-1)*(typeof x==='number'?x-y:String(x).localeCompare(String(y)));});
+ const host=$('management-cards');let panel=$('management-daily');if(!panel){panel=document.createElement('section');panel.id='management-daily';host.after(panel);}
+ panel.style.cssText='margin:16px 0;padding:12px;border:1px solid #dbe5ee;border-radius:10px;background:white';
+ panel.replaceChildren();const title=document.createElement('h3');title.textContent='Rentabilidade diária · Data da rota';panel.append(title);
+ const note=document.createElement('p');note.className='muted';note.textContent='Margem sobre receita bruta · mesmos critérios do faturamento · pendências indicam totais parciais · valores estimados.';panel.append(note);
+ const fmt=(k,v)=>k==='date'?(v?String(v).split('-').reverse().join('/'):'Sem data'):v==null?'—':k==='pct'?managementPct(v):['count','deliveries','weight','pending'].includes(k)?Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2}):managementMoney(v);
+ const wrap=document.createElement('div');wrap.style.cssText='overflow:auto;max-height:65vh';const t=document.createElement('table');t.style.cssText='min-width:1900px;width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:12px';
+ const head=t.createTHead().insertRow();fields.forEach(([k,label],i)=>{const th=document.createElement('th');th.style.cssText='position:sticky;top:0;background:#e8f1f7;z-index:2;padding:8px';const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(dailySort===k?(dailyAsc?' ↑':' ↓'):' ↕');b.onclick=()=>{dailyAsc=dailySort===k?!dailyAsc:k!=='date';dailySort=k;renderDailyProfitability(rows);};th.append(b);head.append(th);});
+ const body=t.createTBody();const add=(parent,g,label)=>{const tr=parent.insertRow();fields.forEach(([k],i)=>{const td=tr.insertCell();td.textContent=k==='date'&&label?label:fmt(k,g[k]);td.style.cssText='padding:8px;border-bottom:1px solid #e5eaf0;text-align:'+(i?'right':'left');if(i===0){td.style.position='sticky';td.style.left='0';td.style.background='#f4f8fb';td.style.zIndex='1';}if(k==='pct'&&g.pct!=null){td.style.color=g.pct<10?'#b91c1c':g.pct<20?'#9a6700':'#15803d';td.style.fontWeight='700';}if(i<5)td.style.fontWeight='700';});};
+ days.forEach(g=>add(body,g));const foot=t.createTFoot();add(foot,aggregate(rows),'TOTAL');wrap.append(t);panel.append(wrap);
+ const exp=document.createElement('button');exp.type='button';exp.className='secondary';exp.textContent='Exportar CSV';exp.onclick=()=>{const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const lines=[fields.map(x=>x[1]),...days.map(g=>fields.map(([k])=>fmt(k,g[k]))),fields.map(([k])=>k==='date'?'TOTAL':fmt(k,aggregate(rows)[k]))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(l=>l.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rentabilidade-diaria.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};panel.append(exp);
+}
 function renderManagement(){
  requireFinanceOwner();
  const data=managementBillingCache||[];
@@ -2223,6 +2243,7 @@ function renderManagement(){
  if(from&&to&&from>to){$('management-info').textContent='A data inicial não pode ser posterior à data final.';return;}
  const driver=$('management-driver').value,profile=$('management-profile').value,city=$('management-city').value;
  const rows=data.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!driver||r.driver===driver)&&(!profile||r.profile===profile)&&(!city||r.city===city));
+ renderDailyProfitability(rows);
  const complete=rows.filter(r=>[r.revenue,r.icms,r.total,r.margin].every(v=>v!=null&&Number.isFinite(Number(v))));
  const incomplete=rows.length-complete.length;
  const sum=(key,arr=complete)=>arr.reduce((n,r)=>n+Number(r[key]||0),0);
