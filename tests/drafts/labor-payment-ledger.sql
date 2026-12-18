@@ -20,8 +20,9 @@ returns uuid language plpgsql security definer set search_path='' as $$
 declare v_total numeric; v_paid numeric; v_existing public.pcd_labor_payments%rowtype; v_id uuid;
 begin
  if auth.uid() is null or public.pcd_payment_is_admin() is distinct from true then raise exception 'access denied'; end if;
- if p_request is null or p_amount is null or p_amount<=0 or p_amount<>round(p_amount,2) or p_date is null then raise exception 'invalid payment'; end if;
+ if p_request is null or p_amount is null or p_amount::text in ('NaN','Infinity','-Infinity') or p_amount<=0 or p_amount<>round(p_amount,2) or p_date is null then raise exception 'invalid payment'; end if;
  select amount into strict v_total from public.pcd_labor_entries where id=p_entry for update;
+ if v_total is null or v_total::text in ('NaN','Infinity','-Infinity') or v_total<=0 or v_total<>round(v_total,2) then raise exception 'invalid entry amount'; end if;
  select * into v_existing from public.pcd_labor_payments where entry_id=p_entry and request_id=p_request;
  if found then
   if v_existing.amount<>p_amount or v_existing.paid_on<>p_date or v_existing.receipt_path is distinct from p_receipt then raise exception 'request mismatch'; end if;
