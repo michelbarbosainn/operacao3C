@@ -2218,6 +2218,74 @@ async function loadManagement(){
 }
 
 let dailySort='date',dailyAsc=false;
+// 5.2.6.1 — Mobile Profitability Experience (same aggregates as desktop).
+function renderDailyMobile(panel,days,total,fields,fmt,expanded,rerender){
+ if(!$('management-daily-mobile-css')){
+  const style=document.createElement('style');style.id='management-daily-mobile-css';
+  style.textContent=`
+   #management-daily .daily-mobile{display:none}
+   @media(max-width:740px){
+    #management-daily{min-width:0;max-width:100%;padding:10px!important}
+    #management-daily .daily-desktop{display:none!important}
+    #management-daily .daily-mobile{display:grid;gap:10px;min-width:0}
+    #management-daily .daily-mobile *{min-width:0;box-sizing:border-box}
+    #management-daily .daily-mobile-card{border:1px solid #dbe5ee;border-radius:12px;background:#fff;padding:11px;display:grid;gap:9px}
+    #management-daily .daily-mobile-total{background:#eef5fb;border-color:#c8dcea}
+    #management-daily .daily-mobile-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+    #management-daily .daily-mobile-date{font-weight:700;color:#183353;font-size:13px}
+    #management-daily .daily-mobile-pct{font-weight:750;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-status{font-size:11px;font-weight:650;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+    #management-daily .daily-mobile-metric{display:grid;gap:3px;align-content:start}
+    #management-daily .daily-mobile-metric span{font-size:11px;color:#526b82;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-metric strong{font-size:13px;font-weight:650;color:#183353;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-track{height:5px;border-radius:5px;background:#e3eaf0;overflow:hidden}
+    #management-daily .daily-mobile-track i{display:block;height:100%;border-radius:5px}
+    #management-daily .daily-mobile-ref{display:flex;justify-content:space-between;gap:5px;font-size:10px;color:#526b82;flex-wrap:wrap}
+    #management-daily .daily-mobile-pending{font-size:11px;color:#875000;font-weight:650}
+    #management-daily .daily-mobile details{border-top:1px solid #e1e8f0}
+    #management-daily .daily-mobile summary{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:44px;color:#0c427d;font-size:12px;font-weight:650;cursor:pointer;list-style:none}
+    #management-daily .daily-mobile summary::-webkit-details-marker{display:none}
+    #management-daily .daily-mobile summary::after{content:'+';font-size:18px}
+    #management-daily .daily-mobile details[open]>summary::after{content:'−'}
+    #management-daily .daily-mobile details .daily-mobile-grid{padding-bottom:5px}
+    #management-daily .daily-mobile-sort{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:7px}
+    #management-daily .daily-mobile-sort label{display:block;font-size:11px;color:#526b82;margin-bottom:4px}
+    #management-daily .daily-mobile-sort select,#management-daily .daily-mobile-sort button{width:100%;min-height:44px;font-size:16px;padding:8px}
+    #management-daily .daily-mobile-sort button{width:auto;font-size:13px;white-space:nowrap}
+    #management-daily>button.secondary{width:100%;min-height:44px;margin-top:10px}
+   }
+  `;document.head.append(style);
+ }
+ const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
+ const view=el('div','daily-mobile');
+ const controls=el('div','daily-mobile-sort'),field=el('div'),label=el('label',null,'Ordenar dias por'),select=el('select');
+ label.htmlFor='daily-mobile-sort';select.id='daily-mobile-sort';
+ for(const [k,name] of fields){const option=el('option',null,name);option.value=k;select.append(option);}
+ select.value=dailySort;select.onchange=()=>{dailySort=select.value;dailyAsc=false;rerender();};
+ field.append(label,select);
+ const direction=el('button','secondary',dailyAsc?'↑ Cresc.':'↓ Decresc.');direction.type='button';direction.setAttribute('aria-label',dailyAsc?'Ordem crescente; alterar para decrescente':'Ordem decrescente; alterar para crescente');direction.onclick=()=>{dailyAsc=!dailyAsc;rerender();};
+ controls.append(field,direction);
+ const priority=[['revenue','Receita bruta'],['margin','Margem R$'],['count','Rotas'],['total','Total a pagar']];
+ const grid=(entries,g)=>{const n=el('div','daily-mobile-grid');for(const [k,name] of entries){const box=el('div','daily-mobile-metric');box.append(el('span',null,name),el('strong',null,fmt(k,g[k])));n.append(box);}return n;};
+ const card=(g,isTotal=false)=>{
+  const pct=g.pct,known=pct!=null&&Number.isFinite(pct),color=!known?'#526b82':pct<10?'#b91c1c':pct<20?'#9a6700':'#15803d';
+  const state=!known?'Sem margem calculada':pct<0?'Margem negativa':pct<10?'Margem baixa':pct<20?'Abaixo de 20%':'20% ou mais';
+  const n=el('article','daily-mobile-card'+(isTotal?' daily-mobile-total':''));
+  const h=el('div','daily-mobile-header');const date=el('span','daily-mobile-date',isTotal?'Total do período':fmt('date',g.date));const p=el('strong','daily-mobile-pct',fmt('pct',pct));p.style.color=color;p.setAttribute('aria-label','Margem percentual: '+fmt('pct',pct));h.append(date,p);n.append(h);
+  const st=el('div','daily-mobile-status',state);st.style.color=color;n.append(st);
+  if(known){const track=el('div','daily-mobile-track'),bar=el('i');track.setAttribute('aria-hidden','true');bar.style.width=Math.max(0,Math.min(100,pct/20*100))+'%';bar.style.background=color;track.append(bar);const ref=el('div','daily-mobile-ref');ref.append(el('span',null,'Margem sobre receita bruta'),el('span',null,'Ref. 20%'));n.append(track,ref);}
+  n.append(grid(priority,g));
+  if(g.pending)n.append(el('div','daily-mobile-pending',fmt('pending',g.pending)+' rota(s) com pendências · valores parciais'));
+  const detail=el('details');detail.dataset.dailyKey=isTotal?'total':'day:'+g.date;detail.open=expanded.has(detail.dataset.dailyKey);
+  detail.append(el('summary',null,'Ver demais indicadores'),grid(fields.filter(([k])=>!['date','pct',...priority.map(x=>x[0])].includes(k)),g));n.append(detail);
+  return n;
+ };
+ view.append(card(total,true),controls);
+ if(!days.length)view.append(el('p','muted','Nenhuma rota no período selecionado.'));
+ else for(const g of days)view.append(card(g));
+ panel.append(view);
+}
 function renderDailyProfitability(rows){
  const fields=[['date','Data'],['count','Rotas'],['revenue','Receita bruta'],['margin','Margem R$'],['pct','Margem %'],['deliveries','Entregas'],['weight','Peso (kg)'],['freight','Frete a pagar'],['toll','Pedágios'],['comp','Adicionais'],['total','Total a pagar'],['operatingCost','Desp. operacionais'],['adminCost','Desp. administrativas'],['icms','ICMS'],['aver','Averbação'],['cteCost','Emissão CT-e'],['goods','Valor mercadoria'],['pending','Pendências']];
  const numeric=fields.slice(1).map(x=>x[0]).filter(k=>!['count','pct','pending'].includes(k));
@@ -2227,13 +2295,15 @@ function renderDailyProfitability(rows){
  days.sort((a,b)=>{const x=a[dailySort],y=b[dailySort];if(x==null)return y==null?0:1;if(y==null)return -1;return (dailyAsc?1:-1)*(typeof x==='number'?x-y:String(x).localeCompare(String(y)));});
  const host=$('management-cards');let panel=$('management-daily');if(!panel){panel=document.createElement('section');panel.id='management-daily';host.after(panel);}
  panel.style.cssText='margin:16px 0;padding:12px;border:1px solid #dbe5ee;border-radius:10px;background:white';
+ const expanded=new Set([...panel.querySelectorAll('.daily-mobile details[open]')].map(n=>n.dataset.dailyKey));
  panel.replaceChildren();const title=document.createElement('h3');title.textContent='Rentabilidade diária · Data da rota';panel.append(title);
  const note=document.createElement('p');note.className='muted';note.textContent='Margem sobre receita bruta · mesmos critérios do faturamento · pendências indicam totais parciais · valores estimados.';panel.append(note);
  const fmt=(k,v)=>k==='date'?(v?String(v).split('-').reverse().join('/'):'Sem data'):v==null?'—':k==='pct'?managementPct(v):['count','deliveries','weight','pending'].includes(k)?Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2}):managementMoney(v);
- const wrap=document.createElement('div');wrap.style.cssText='overflow:auto;max-height:65vh';const t=document.createElement('table');t.style.cssText='min-width:1900px;width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:12px';
+ const wrap=document.createElement('div');wrap.className='daily-desktop';wrap.style.cssText='overflow:auto;max-height:65vh';const t=document.createElement('table');t.style.cssText='min-width:1900px;width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:12px';
  const head=t.createTHead().insertRow();fields.forEach(([k,label],i)=>{const th=document.createElement('th');th.style.cssText='position:sticky;top:0;background:#e8f1f7;z-index:2;padding:8px';const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(dailySort===k?(dailyAsc?' ↑':' ↓'):' ↕');b.onclick=()=>{dailyAsc=dailySort===k?!dailyAsc:k!=='date';dailySort=k;renderDailyProfitability(rows);};th.append(b);head.append(th);});
  const body=t.createTBody();const add=(parent,g,label)=>{const tr=parent.insertRow();fields.forEach(([k],i)=>{const td=tr.insertCell();td.textContent=k==='date'&&label?label:fmt(k,g[k]);td.style.cssText='padding:8px;border-bottom:1px solid #e5eaf0;text-align:'+(i?'right':'left');if(i===0){td.style.position='sticky';td.style.left='0';td.style.background='#f4f8fb';td.style.zIndex='1';}if(k==='pct'&&g.pct!=null){td.style.color=g.pct<10?'#b91c1c':g.pct<20?'#9a6700':'#15803d';td.style.fontWeight='700';}if(i<5)td.style.fontWeight='700';});};
  days.forEach(g=>add(body,g));const foot=t.createTFoot();add(foot,aggregate(rows),'TOTAL');wrap.append(t);panel.append(wrap);
+ renderDailyMobile(panel,days,aggregate(rows),fields,fmt,expanded,()=>renderDailyProfitability(rows));
  const exp=document.createElement('button');exp.type='button';exp.className='secondary';exp.textContent='Exportar CSV';exp.onclick=()=>{const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const lines=[fields.map(x=>x[1]),...days.map(g=>fields.map(([k])=>fmt(k,g[k]))),fields.map(([k])=>k==='date'?'TOTAL':fmt(k,aggregate(rows)[k]))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(l=>l.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rentabilidade-diaria.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};panel.append(exp);
 }
 function renderManagement(){
