@@ -1,0 +1,1 @@
+ALTER TABLE public.pcd_labor_entries ADD CONSTRAINT pcd_labor_entries_amount_valid CHECK (amount IS NOT NULL AND amount::text NOT IN ('NaN','Infinity','-Infinity') AND amount > 0 AND amount = round(amount,2));
