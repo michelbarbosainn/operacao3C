@@ -15,3 +15,13 @@ select count(*) as entries, sum(cents)/100 as competence_cost,
  count(*)-count(distinct (person_key,service_date)) as duplicate_person_days,
  count(*) filter(where state='2' and nullif(e->>'p','') is null) as paid_without_date
 from parsed;
+
+-- Explicitly qualify JSON elements; preserve closed-but-unpaid state separately.
+select count(*) as entries,
+ sum((j.e->>'v')::numeric)/100 as competence_cost,
+ count(*) filter(where j.e->>'s'='1') as closed_unpaid_count,
+ sum((j.e->>'v')::numeric) filter(where j.e->>'s'='1')/100 as closed_unpaid_cost,
+ count(*)-count(distinct (upper(btrim(j.e->>'n')),j.e->>'d')) as duplicate_person_days,
+ count(*) filter(where nullif(j.e->>'p','') is not null) as payment_dates
+from public.innova_diarias t
+cross join lateral jsonb_array_elements(t.entries) as j(e);
