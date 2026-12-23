@@ -14,7 +14,7 @@ create function public.pcd_labor_source_key(e jsonb) returns text
 revoke all on function public.pcd_labor_source_key(jsonb) from public,anon,authenticated;
 create function public.pcd_labor_sync_snapshot(o jsonb,n jsonb,bootstrap boolean)
  returns void language plpgsql security definer set search_path='' as $$
-declare e jsonb; old_e jsonb; k text; pid uuid; eid uuid; st text; prev text; val numeric; cd date; pd date;
+declare e jsonb; old_e jsonb; k text; pid uuid; eid uuid; st text; prev text; val numeric; cd date; pd date; batch_request uuid := gen_random_uuid();
 begin
  if not bootstrap and (auth.uid() is null or public.pcd_payment_is_admin() is distinct from true) then raise exception 'access denied'; end if;
  if jsonb_typeof(n) is distinct from 'array' or jsonb_typeof(o) is distinct from 'array' then raise exception 'invalid snapshot'; end if;
@@ -45,7 +45,7 @@ begin
   if pid is null then insert into public.pcd_labor_people(name) values(btrim(e->>'n')) returning id into pid; end if;
   if prev='1' and st='2' then
    select id into strict eid from public.pcd_labor_entries where legacy_source_key=k and legacy_closed and amount=val;
-   perform public.pcd_labor_record_payment(eid,gen_random_uuid(),val,pd,null);
+   perform public.pcd_labor_record_payment(eid,batch_request,val,pd,null);
   else
    insert into public.pcd_labor_entries(person_id,service_date,branch,activity,units,rate,legacy_source_key,legacy_closed,closed_on)
    values(pid,(e->>'d')::date,coalesce(nullif(btrim(e->>'b'),''),'NAO CLASSIFICADA'),coalesce(nullif(btrim(e->>'a'),''),'NAO CLASSIFICADA'),1,val,k,st<>'0',cd)
@@ -82,4 +82,11 @@ from public.pcd_labor_entries e left join (select entry_id,sum(amount) paid from
 group by e.branch,e.service_date;
 revoke all on public.pcd_labor_dashboard from public,anon;
 grant select on public.pcd_labor_dashboard to authenticated;
+-- Distinguish open services from payable closed services, while keeping the existing view shape.
+create or replace view public.pcd_labor_fortnight_summary with (security_invoker=true) as
+with paid as (select entry_id,sum(amount) paid_amount from public.pcd_labor_payments group by entry_id),
+ent as (select e.*,date_trunc('month',service_date::timestamp)::date+case when extract(day from service_date)<=15 then 0 else 15 end period_start,coalesce(p.paid_amount,0) paid_amount from public.pcd_labor_entries e left join paid p on p.entry_id=e.id)
+select person_id,branch,period_start,case when extract(day from period_start)=1 then period_start+14 else (date_trunc('month',period_start::timestamp)+interval '1 month - 1 day')::date end period_end,
+count(*) entry_count,sum(units) units,sum(amount) competence_cost,sum(paid_amount) paid_amount,
+sum(case when legacy_closed then amount-paid_amount else 0 end) outstanding_amount,sum(case when not legacy_closed then amount else 0 end) open_amount from ent group by person_id,branch,period_start;
 commit;
