@@ -4,7 +4,7 @@
 @media(max-width:600px){#grid table{white-space:normal}#grid thead{display:none}#grid tr{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:1px solid #dde7f3}#grid td{padding:5px;border:0;overflow-wrap:anywhere}#grid td:nth-child(2){flex:1;min-width:45%}dialog{max-width:95vw}header{margin-bottom:12px}}
 </style>
 <header><aside><svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="7" r="4"/><path d="M2 22v-3a8 6 0 0116 0v3M17 4a4 4 0 010 7m2 3q6 1 5 7"/></svg></aside><b><small>INNOVA　/　08 · Custos　/　08.02</small><h1>Pagamento de Pessoal</h1></b><a href="./" style="color:#1656a6;font-weight:bold;text-decoration:none">← Voltar ao TMS</a><select id="branch"></select><select id="period"><option>Personalizado</option><option>Semana</option><option>Quinzena</option><option>Mês</option></select>De <input type=date id="start"> até <input type=date id="end"></header>
-<section id="cards"></section>
+<p id="accessStatus" role="status" style="padding:12px;background:white;border-radius:8px">Verificando acesso financeiro…</p><section id="cards"></section>
 <main><nav><b>Pagamento de Pessoal</b><button class=on onclick="edit()">＋ Lançar diária</button><button onclick="conversa()">Importar print ou texto</button><button onclick="file.click()">↑ Importar planilha</button><input hidden id=file type=file accept=".xlsx,.csv"><button onclick="download(false)">Exportar Excel</button></nav>
 <nav><button id="daily" class=on onclick="view(false)">Lançamentos</button><button id="group" onclick="view(true)">Por pessoa</button><button id="fortnight" onclick="view(2)">Fechamentos</button><button id="dashboard" onclick="view(3)">Dashboard</button><input id="search" placeholder="Buscar pessoa ou atividade" style="flex:1;min-width:165px"><select id=statusFilter><option value="">Todas as situações</option><option value=0>Em aberto</option><option value=1>A pagar</option><option value=2>Pago</option></select><button id="closeDays" class=on onclick="reviewDays(1)">Fechar período</button><button id="pay" onclick="reviewDays(2)">Marcar como pago</button></nav>
 <nav><small id="count"></small><button onclick="clearFilters()">Limpar filtros</button></nav><div id=grid></div></main>
@@ -69,8 +69,8 @@ async function loadData(){
  db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.replace('./')})
  const {data,error}=await db.from('innova_diarias').select('entries,revision').eq('id',1).single()
  if(error||!data)throw Error()
- rows=data.entries;revision=data.revision;render();document.querySelector('main').inert=false
+ rows=data.entries;revision=data.revision;render();document.querySelector('main').inert=false;$('accessStatus').hidden=true
  if(location.hash==='#lancar')edit()
 }
-loadData().catch(()=>{count.innerHTML='Acesso indisponível. Confira sua conexão e <a href="./">entre com o perfil financeiro</a>.'})
+loadData().catch(()=>{$('accessStatus').innerHTML='Acesso financeiro indisponível. <a href="./">Entre no TMS com o perfil financeiro</a> e abra Pagamento de Pessoal novamente.';count.textContent='Acesso restrito';})
 </script></html>
