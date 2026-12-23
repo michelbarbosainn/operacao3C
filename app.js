@@ -1730,7 +1730,7 @@ function payOverview(){
  const groups=new Map();for(const r of paymentCandidates){if(!r.driver)continue;if(!groups.has(r.driver))groups.set(r.driver,[]);groups.get(r.driver).push(r);}
  const all=[...groups.values()].flat(),a=payAggregate(all);
  payKpis($('payment-overview-kpis'),[['Motoristas',String(groups.size)],['Rotas',String(a.count)],['Total bruto',payCurrency(a.due)],['Adiantamentos pagos',payCurrency(a.paid)],['Quitações pagas',payCurrency(a.settled)],['Saldo a pagar',payCurrency(a.balance)]]);
- $('payment-overview-note').textContent='Período aplicado: '+['billing-year','billing-month','billing-fortnight'].map(id=>{const e=$(id);return e.options[e.selectedIndex]?.textContent||'Todos';}).join(' / ')+' · Todos os registros dos filtros de faturamento, inclusive quitados. '+(a.unknown?`${a.unknown} rota(s) sem valor definido: totais parciais. `:'')+'Para consultar todos os motoristas, deixe o filtro Motorista do faturamento em Todos.';
+ $('payment-overview-note').textContent='Período aplicado: '+['billing-year','billing-month','billing-fortnight'].map(id=>{const e=$(id);return e.options[e.selectedIndex]?.textContent||'Todos';}).join(' / ')+' · Data da rota: '+($('billing-date-from')?.value||'sem início')+' a '+($('billing-date-to')?.value||'sem fim')+' · Todos os registros dos filtros de faturamento, inclusive quitados. '+(a.unknown?`${a.unknown} rota(s) sem valor definido: totais parciais. `:'')+'Para consultar todos os motoristas, deixe o filtro Motorista do faturamento em Todos.';
  const root=$('payment-overview-table');root.replaceChildren();const t=document.createElement('table');t.className='payment-table pay-overview-table';t.innerHTML='<thead><tr><th>Motorista</th><th>Rotas</th><th>Frete</th><th>Pedágio</th><th>Adicional</th><th>Total bruto</th><th>Adiantamento pago</th><th>Quitações pagas</th><th>Saldo a pagar</th><th>Relatório</th></tr></thead>';
  const body=t.createTBody();const append=(target,name,x,click)=>{const tr=target.insertRow();const td=tr.insertCell();if(click){const b=document.createElement('button');b.type='button';b.className='billing-city-link';b.textContent=name;if(payInlineEnabled()){const arrow=document.createElement('span');arrow.className='pay-chevron';arrow.textContent='▸';arrow.setAttribute('aria-hidden','true');b.prepend(arrow);b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','payment-rows');b.onclick=()=>payToggleDetail(name,b,tr);}else b.onclick=click;td.append(b);}else td.textContent=name;for(const v of [x.count,...['freight','toll','comp','due','paid','settled','balance'].map(k=>payCurrency(x[k]))])tr.insertCell().textContent=v;tr.classList.add('closing-driver-summary');if(x.unknown){tr.cells[8].textContent+=' · parcial';}const action=tr.insertCell();if(click){const pdf=document.createElement('button');pdf.type='button';pdf.className='secondary pay-driver-pdf';pdf.textContent='PDF';pdf.setAttribute('aria-label','Baixar PDF de '+name);pdf.onclick=()=>payDownloadDriver(name,pdf);action.append(pdf);}};
  const sortKeys=['name','count','freight','toll','comp','due','paid','settled','balance'];
@@ -1984,21 +1984,30 @@ $('cp-refresh').onclick=payQueueOpen;
 $('pay-queue-open').onclick=payQueueOpen;
 $('pay-queue-close').onclick=()=>{$('pay-queue-modal').classList.add('hidden');if(tab==='accounts-payable'){showTab('billing');return;}loadBilling().catch(e=>message('Falha ao atualizar faturamento: '+e.message,true));};
 let billingSortIndex=null,billingSortAsc=true;
-async function loadBilling(){requireFinanceOwner();
- await Promise.all([financeGetParams(),billingGetCosts(),billingLoadAdditions()]);
+let billingSnapshot=null,billingInFlight=null,billingWrites=0;
+async function loadBilling(local=false){requireFinanceOwner();
+ if(billingWrites)throw Error('Aguarde o salvamento do adicional e tente novamente.');
+ if(billingInFlight){await billingInFlight;return loadBilling(local);}
+ if(local===true&&billingSnapshot&&Date.now()-billingSnapshot.at<30000){renderBillingSnapshot(billingSnapshot);return;}
+ billingSnapshot=null;
+ billingInFlight=buildBillingSnapshot();
+ try{await billingInFlight;}finally{billingInFlight=null;}
+}
+async function buildBillingSnapshot(){requireFinanceOwner();
+ const dateFrom=$('billing-date-from')?.value||'',dateTo=$('billing-date-to')?.value||'';if(dateFrom&&dateTo&&dateFrom>dateTo)throw Error('A data inicial deve ser anterior ou igual à data final.');
  const search='',date=null; // Filtros financeiros aplicados após consolidação.
  // Consolidar o conjunto filtrado inteiro, não somente a página visível.
- const data=await v13FetchAll(search);
+ const [data,continuityResult]=await Promise.all([v13FetchAll(search),db.from('pcd_route_continuities').select('route_id,responsibility,action').limit(10000),financeGetParams(),billingGetCosts(),billingLoadAdditions(),payLoadRecords()]);
  billingTotal=data.length;
- const {data:continuityRows,error:continuityError}=await db.from('pcd_route_continuities')
-  .select('route_id,responsibility,action').limit(10000);
+ const {data:continuityRows,error:continuityError}=continuityResult;
  if(continuityError)throw Error('Não foi possível consultar as regras financeiras da continuidade: '+continuityError.message);
  const continuityByRoute=new Map((continuityRows||[]).map(x=>[Number(x.route_id),x]));
  const missingContinuities=data.filter(x=>x.parent_route_id!=null&&['CONTINUIDADE','TRANSFERENCIA'].includes(String(x.duplicate_kind||'').toUpperCase())&&!continuityByRoute.has(Number(x.id)));
  if(missingContinuities.length)throw Error('Há rotas derivadas sem classificação financeira. Faturamento bloqueado para evitar duplicidade.');
 
  const billingTotalEl=$('billing-total');if(billingTotalEl)billingTotalEl.textContent=billingTotal;
- const notes=await billingInvoices(data.map(r=>r.plan_number));
+ const readRates=async(table,columns)=>{const rows=[];for(let offset=0;;offset+=1000){const {data,error}=await db.from(table).select(columns).range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)return rows;}};
+ const [notes,driverProfiles,cityRates,tollRates]=await Promise.all([billingInvoices(data.map(r=>r.plan_number)),billingDriverProfiles(date||data[0]?.route_date||data[0]?.loading_on),readRates('pcd_billing_city_rates','city,band,vehicle_profile,freight_payable,revenue_reference,distance_km'),readRates('pcd_billing_tolls','city,amount')]);
  const invoiceValues=new Map(),invoiceKeys=new Map();
  for(const n of notes){
   const plan=String(n.plan_number||'');
@@ -2011,31 +2020,13 @@ async function loadBilling(){requireFinanceOwner();
  }
  const invoiceCities=new Map();for(const n of notes){const k=String(n.plan_number||'');if(!invoiceCities.has(k))invoiceCities.set(k,new Set());if(n.city)invoiceCities.get(k).add(billingNorm(n.city));}
  const cities=[...new Set([...notes.map(n=>billingNorm(n.city)),...data.map(r=>billingNorm(r.city))].filter(Boolean))];
- const driverProfiles=await billingDriverProfiles(date||data[0]?.route_date||data[0]?.loading_on);
+ 
  const driversByPlate=new Map(driverProfiles.filter(x=>x.plate).map(x=>[billingNorm(x.plate).replace(/[^A-Z0-9]/g,''),x]));
  const driversByName=new Map(driverProfiles.filter(x=>x.name).map(x=>[billingNorm(x.name),x]));
- const cityRates=[],tollRates=[],exceptions=[];
- // Normalização em JS: evita perder cidades com diferenças de acentuação/capitalização.
- // A correspondência por cidade deve ser normalizada (acentos e apóstrofos).
- // Consultar as tabelas por páginas evita perder nomes com grafias diferentes.
- if(cities.length){
-  for(let offset=0;;offset+=1000){
-   const {data:rr,error}=await db.from('pcd_billing_city_rates')
-    .select('city,band,vehicle_profile,freight_payable,revenue_reference,distance_km')
-    .range(offset,offset+999);
-   if(error)throw error;
-   cityRates.push(...(rr||[]));
-   if(!rr||rr.length<1000)break;
-  }
-  for(let offset=0;;offset+=1000){
-   const {data:tt,error}=await db.from('pcd_billing_tolls')
-    .select('city,amount').range(offset,offset+999);
-   if(error)throw error;
-   tollRates.push(...(tt||[]));
-   if(!tt||tt.length<1000)break;
-  }
- }
-
+ const exceptions=[];
+ const rateIndex=new Map(),tollIndex=new Map();
+ for(const x of cityRates){const k=billingCityKey(x.city)+'|'+billingNorm(x.vehicle_profile);if(!rateIndex.has(k))rateIndex.set(k,[]);rateIndex.get(k).push(x);}
+ for(const x of tollRates){const k=billingCityKey(x.city);if(!tollIndex.has(k))tollIndex.set(k,[]);tollIndex.get(k).push(x);}
  const supplier='';if(supplier){const {data:ee,error}=await db.from('pcd_billing_supplier_rates').select('supplier_name,vehicle_profile,band,amount,effective_from,effective_until').eq('supplier_name',supplier).limit(500);if(error)throw error;exceptions.push(...(ee||[]));}
  $('billing-rates-status').textContent=cityRates.length?'Disponível':'Sem correspondência';$('billing-tolls-status').textContent=tollRates.length?'Disponível':'Sem correspondência';
  const grouped=new Map();for(const r of data){const key=r.parent_route_id!=null?'CONTINUIDADE|'+String(r.id):String(r.plan_number)+'|'+String(r.route_date||r.loading_on||'')+'|'+String(r.vehicle_profile||'');if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
@@ -2045,13 +2036,13 @@ async function loadBilling(){requireFinanceOwner();
   const driver=driversByPlate.get(billingNorm(r.plate).replace(/[^A-Z0-9]/g,''))||driversByName.get(billingNorm(r.driver_name));
   const embarkedProfile=driver?.profile?billingNorm(driver.profile):null;
   const prof=embarkedProfile||contractedProfile;
-  const matched=cityList.flatMap(city=>cityRates.filter(x=>billingCityKey(x.city)===billingCityKey(city)&&billingNorm(x.vehicle_profile)===contractedProfile).map(x=>({...x,routeCity:city})));
-  const payRates=cityList.flatMap(city=>cityRates.filter(x=>billingCityKey(x.city)===billingCityKey(city)&&billingNorm(x.vehicle_profile)===prof).map(x=>({...x,routeCity:city}))); 
+  const matched=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+contractedProfile)||[]).map(x=>({...x,routeCity:city})));
+  const payRates=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+prof)||[]).map(x=>({...x,routeCity:city}))); 
   matched.sort((x,y)=>Number(y.distance_km||0)-Number(x.distance_km||0)||Number(y.band)-Number(x.band));const decisive=matched[0];
   const dateKey=r.route_date||r.loading_on||'';
   const payableRate=decisive?payRates.filter(x=>Number(x.band)===Number(decisive.band)).sort((a,b)=>Number(b.distance_km||0)-Number(a.distance_km||0))[0]:null;
   const override=decisive?exceptions.filter(x=>billingNorm(x.vehicle_profile)===prof&&Number(x.band)===Number(decisive.band)&&(!dateKey||x.effective_from<=dateKey)&&(!x.effective_until||x.effective_until>=dateKey)).sort((a,b)=>String(b.effective_from).localeCompare(String(a.effective_from)))[0]:null;
-  const cityTolls=decisive?tollRates.filter(x=>billingCityKey(x.city)===billingCityKey(decisive.routeCity)):[];
+  const cityTolls=decisive?(tollIndex.get(billingCityKey(decisive.routeCity))||[]):[];
   const toll=cityTolls.length?Number(cityTolls[0].amount)*billingTollMultiplier(prof):null;
   const freight=override?Number(override.amount):payableRate?Number(payableRate.freight_payable):null;
   const revenueBase=decisive?.revenue_reference==null?null:Number(decisive.revenue_reference);
@@ -2095,9 +2086,15 @@ async function loadBilling(){requireFinanceOwner();
  updateOptions('billing-driver',[...new Set(filterFacts.map(x=>x.driver).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
  updateOptions('billing-year',[...new Set(filterFacts.map(x=>x.year).filter(Boolean))].sort((a,b)=>b-a));
  updateOptions('billing-profile',[...new Set(filterFacts.map(x=>x.profile).filter(Boolean))].sort());
- await payLoadRecords();
+ billingSnapshot={result,metadata,summaryRows,filterFacts,at:Date.now()};
+ renderBillingSnapshot(billingSnapshot);
+}
+function renderBillingSnapshot(snapshot){
+ const {result,metadata,summaryRows,filterFacts}=snapshot;
+ const dateFrom=$('billing-date-from')?.value||'',dateTo=$('billing-date-to')?.value||'';
+ if(dateFrom&&dateTo&&dateFrom>dateTo)throw Error('A data inicial deve ser anterior ou igual à data final.');
  const criteria={paymentStatus:$('billing-payment-status').value,driver:$('billing-driver').value,year:$('billing-year').value,month:$('billing-month').value,fortnight:$('billing-fortnight').value,profile:$('billing-profile').value,margin:$('billing-margin').value};
- const keep=filterFacts.map((x,i)=>(!criteria.paymentStatus||payStatus(summaryRows[i])===criteria.paymentStatus)&&(!criteria.driver||x.driver===criteria.driver)&&(!criteria.year||x.year===Number(criteria.year))&&(!criteria.month||x.month===Number(criteria.month))&&(!criteria.fortnight||(criteria.fortnight==='1'?x.day>=1&&x.day<=15:x.day>=16))&&(!criteria.profile||x.profile===criteria.profile)&&(!criteria.margin||(criteria.margin==='positive'?x.margin!=null&&x.margin>0:criteria.margin==='negative'?x.margin!=null&&x.margin<0:criteria.margin==='zero'?x.margin===0:x.margin==null)));
+ const keep=filterFacts.map((x,i)=>(!dateFrom||String(summaryRows[i].date||'').slice(0,10)>=dateFrom)&&(!dateTo||(summaryRows[i].date&&String(summaryRows[i].date).slice(0,10)<=dateTo))&&(!criteria.paymentStatus||payStatus(summaryRows[i])===criteria.paymentStatus)&&(!criteria.driver||x.driver===criteria.driver)&&(!criteria.year||x.year===Number(criteria.year))&&(!criteria.month||x.month===Number(criteria.month))&&(!criteria.fortnight||(criteria.fortnight==='1'?x.day>=1&&x.day<=15:x.day>=16))&&(!criteria.profile||x.profile===criteria.profile)&&(!criteria.margin||(criteria.margin==='positive'?x.margin!=null&&x.margin>0:criteria.margin==='negative'?x.margin!=null&&x.margin<0:criteria.margin==='zero'?x.margin===0:x.margin==null)));
  const indices=keep.map((v,i)=>v?i:-1).filter(i=>i>=0);
  const sortValue=i=>{const r=summaryRows[i],st=payRowState(r),v=result[i];switch(billingSortIndex){case 0:return payStatus(r);case 1:return r.plan;case 2:return r.date;case 3:return r.cityCount;case 4:return r.city;case 6:return r.operationalWeight;case 8:return r.deliveries;case 9:return r.driver;case 12:return r.freight;case 13:return r.toll;case 14:return r.comp;case 15:return r.advance;case 16:return st.paid;case 17:return st.due;case 28:return st.settled;case 29:return st.balance;case 30:return r.referenceKm;default:{const x=v[billingSortIndex-1];if(typeof x==='number')return x;if(typeof x==='string'&&(/R\$|%/.test(x)))return Number(x.replace(/[^0-9,.-]/g,'').replace(/\./g,'').replace(',','.'));return x;}}};
  if(billingSortIndex!==null)indices.sort((i,j)=>{const x=sortValue(i),y=sortValue(j);if(x==null)return y==null?0:1;if(y==null)return -1;return (billingSortAsc?1:-1)*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt-BR',{numeric:true}));});
@@ -2137,7 +2134,7 @@ async function loadBilling(){requireFinanceOwner();
    const selectedReason=value>0?(reason.value||defaultReason):'';
    const previous=billingComplements.get(meta.id)||{amount:0,reason:''};
    if(Math.abs(Number(previous.amount||0)-value)<0.005&&(value===0||(previous.reason||defaultReason)===selectedReason)){amount.value=value>0?value.toFixed(2).replace('.',','):'';return;}
-   busy=true;amount.disabled=true;reason.disabled=true;amount.classList.add('billing-saving');
+   busy=true;billingWrites++;billingSnapshot=null;amount.disabled=true;reason.disabled=true;amount.classList.add('billing-saving');
    try{
     await billingSaveAddition(meta.id,value,selectedReason);
     billingComplements.set(meta.id,{amount:value,reason:selectedReason});
@@ -2146,7 +2143,7 @@ async function loadBilling(){requireFinanceOwner();
     update();
     amount.title='Adicional salvo no Supabase';
    }catch(e){message(e.message,true);restoreComp();}
-   finally{busy=false;amount.disabled=false;reason.disabled=value<=0;amount.classList.remove('billing-saving');}
+   finally{busy=false;billingWrites--;billingSnapshot=null;amount.disabled=false;reason.disabled=value<=0;amount.classList.remove('billing-saving');}
   };
   amount.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();amount.blur();}if(e.key==='Escape'){e.preventDefault();restoreComp();amount.blur();}});
   amount.addEventListener('blur',()=>{void commitComp();});
@@ -2169,7 +2166,7 @@ async function loadBilling(){requireFinanceOwner();
   bt.querySelectorAll('tbody tr').forEach((tr,i)=>{const state=payStatus(filteredSummary[pageStart+i]);const td=document.createElement('td');td.className='billing-payment-status';const dot=document.createElement('span');dot.className='payment-status-dot payment-status-'+state;const label={settled:'Liquidado',partial:'Parcialmente liquidado',pending:'Pendente de pagamento',notboarded:'Não embarcou — sem frete'}[state];dot.title=label;dot.setAttribute('role','img');dot.setAttribute('aria-label',label);td.append(dot,document.createTextNode(' '+label));tr.insertBefore(td,tr.firstChild);});
  }
  billingPaymentFooter(filteredSummary,pageStart);billingApplyView();
- const heads=Array.from(bt?.tHead?.rows[0]?.cells||[]);heads.forEach((th,i)=>{const label=th.textContent;const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(billingSortIndex===i?(billingSortAsc?' ↑':' ↓'):' ↕');th.setAttribute('aria-sort',billingSortIndex===i?(billingSortAsc?'ascending':'descending'):'none');th.replaceChildren(b);b.onclick=async()=>{if(billingSortIndex===i)billingSortAsc=!billingSortAsc;else{billingSortIndex=i;billingSortAsc=true;}billingPage=0;try{await loadBilling();}catch(e){message(e.message,true);}};});
+ const heads=Array.from(bt?.tHead?.rows[0]?.cells||[]);heads.forEach((th,i)=>{const label=th.textContent;const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(billingSortIndex===i?(billingSortAsc?' ↑':' ↓'):' ↕');th.setAttribute('aria-sort',billingSortIndex===i?(billingSortAsc?'ascending':'descending'):'none');th.replaceChildren(b);b.onclick=async()=>{if(billingSortIndex===i)billingSortAsc=!billingSortAsc;else{billingSortIndex=i;billingSortAsc=true;}billingPage=0;try{await loadBilling(true);}catch(e){message(e.message,true);}};});
  $('billing-page').textContent=`${filteredResult.length} rotas filtradas (${result.length} consolidadas no banco) · página ${billingPage+1}`;
  $('billing-prev').disabled=billingPage===0;$('billing-next').disabled=(billingPage+1)*50>=filteredResult.length;
 }
@@ -2219,6 +2216,96 @@ async function loadManagement(){
  renderManagement();
  void loadManagementIBGE();
 }
+
+let dailySort='date',dailyAsc=false;
+// 5.2.6.1 — Mobile Profitability Experience (same aggregates as desktop).
+function renderDailyMobile(panel,days,total,fields,fmt,expanded,rerender){
+ if(!$('management-daily-mobile-css')){
+  const style=document.createElement('style');style.id='management-daily-mobile-css';
+  style.textContent=`
+   #management-daily .daily-mobile{display:none}
+   @media(max-width:740px){
+    #management-daily{min-width:0;max-width:100%;padding:10px!important}
+    #management-daily .daily-desktop{display:none!important}
+    #management-daily .daily-mobile{display:grid;gap:10px;min-width:0}
+    #management-daily .daily-mobile *{min-width:0;box-sizing:border-box}
+    #management-daily .daily-mobile-card{border:1px solid #dbe5ee;border-radius:12px;background:#fff;padding:11px;display:grid;gap:9px}
+    #management-daily .daily-mobile-total{background:#eef5fb;border-color:#c8dcea}
+    #management-daily .daily-mobile-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+    #management-daily .daily-mobile-date{font-weight:700;color:#183353;font-size:13px}
+    #management-daily .daily-mobile-pct{font-weight:750;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-status{font-size:11px;font-weight:650;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+    #management-daily .daily-mobile-metric{display:grid;gap:3px;align-content:start}
+    #management-daily .daily-mobile-metric span{font-size:11px;color:#526b82;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-metric strong{font-size:13px;font-weight:650;color:#183353;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    #management-daily .daily-mobile-track{height:5px;border-radius:5px;background:#e3eaf0;overflow:hidden}
+    #management-daily .daily-mobile-track i{display:block;height:100%;border-radius:5px}
+    #management-daily .daily-mobile-ref{display:flex;justify-content:space-between;gap:5px;font-size:10px;color:#526b82;flex-wrap:wrap}
+    #management-daily .daily-mobile-pending{font-size:11px;color:#875000;font-weight:650}
+    #management-daily .daily-mobile details{border-top:1px solid #e1e8f0}
+    #management-daily .daily-mobile summary{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:44px;color:#0c427d;font-size:12px;font-weight:650;cursor:pointer;list-style:none}
+    #management-daily .daily-mobile summary::-webkit-details-marker{display:none}
+    #management-daily .daily-mobile summary::after{content:'+';font-size:18px}
+    #management-daily .daily-mobile details[open]>summary::after{content:'−'}
+    #management-daily .daily-mobile details .daily-mobile-grid{padding-bottom:5px}
+    #management-daily .daily-mobile-sort{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:7px}
+    #management-daily .daily-mobile-sort label{display:block;font-size:11px;color:#526b82;margin-bottom:4px}
+    #management-daily .daily-mobile-sort select,#management-daily .daily-mobile-sort button{width:100%;min-height:44px;font-size:16px;padding:8px}
+    #management-daily .daily-mobile-sort button{width:auto;font-size:13px;white-space:nowrap}
+    #management-daily>button.secondary{width:100%;min-height:44px;margin-top:10px}
+   }
+  `;document.head.append(style);
+ }
+ const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
+ const view=el('div','daily-mobile');
+ const controls=el('div','daily-mobile-sort'),field=el('div'),label=el('label',null,'Ordenar dias por'),select=el('select');
+ label.htmlFor='daily-mobile-sort';select.id='daily-mobile-sort';
+ for(const [k,name] of fields){const option=el('option',null,name);option.value=k;select.append(option);}
+ select.value=dailySort;select.onchange=()=>{dailySort=select.value;dailyAsc=false;rerender();};
+ field.append(label,select);
+ const direction=el('button','secondary',dailyAsc?'↑ Cresc.':'↓ Decresc.');direction.type='button';direction.setAttribute('aria-label',dailyAsc?'Ordem crescente; alterar para decrescente':'Ordem decrescente; alterar para crescente');direction.onclick=()=>{dailyAsc=!dailyAsc;rerender();};
+ controls.append(field,direction);
+ const priority=[['revenue','Receita bruta'],['margin','Margem R$'],['count','Rotas'],['total','Total a pagar']];
+ const grid=(entries,g)=>{const n=el('div','daily-mobile-grid');for(const [k,name] of entries){const box=el('div','daily-mobile-metric');box.append(el('span',null,name),el('strong',null,fmt(k,g[k])));n.append(box);}return n;};
+ const card=(g,isTotal=false)=>{
+  const pct=g.pct,known=pct!=null&&Number.isFinite(pct),color=!known?'#526b82':pct<10?'#b91c1c':pct<20?'#9a6700':'#15803d';
+  const state=!known?'Sem margem calculada':pct<0?'Margem negativa':pct<10?'Margem baixa':pct<20?'Abaixo de 20%':'20% ou mais';
+  const n=el('article','daily-mobile-card'+(isTotal?' daily-mobile-total':''));
+  const h=el('div','daily-mobile-header');const date=el('span','daily-mobile-date',isTotal?'Total do período':fmt('date',g.date));const p=el('strong','daily-mobile-pct',fmt('pct',pct));p.style.color=color;p.setAttribute('aria-label','Margem percentual: '+fmt('pct',pct));h.append(date,p);n.append(h);
+  const st=el('div','daily-mobile-status',state);st.style.color=color;n.append(st);
+  if(known){const track=el('div','daily-mobile-track'),bar=el('i');track.setAttribute('aria-hidden','true');bar.style.width=Math.max(0,Math.min(100,pct/20*100))+'%';bar.style.background=color;track.append(bar);const ref=el('div','daily-mobile-ref');ref.append(el('span',null,'Margem sobre receita bruta'),el('span',null,'Ref. 20%'));n.append(track,ref);}
+  n.append(grid(priority,g));
+  if(g.pending)n.append(el('div','daily-mobile-pending',fmt('pending',g.pending)+' rota(s) com pendências · valores parciais'));
+  const detail=el('details');detail.dataset.dailyKey=isTotal?'total':'day:'+g.date;detail.open=expanded.has(detail.dataset.dailyKey);
+  detail.append(el('summary',null,'Ver demais indicadores'),grid(fields.filter(([k])=>!['date','pct',...priority.map(x=>x[0])].includes(k)),g));n.append(detail);
+  return n;
+ };
+ view.append(card(total,true),controls);
+ if(!days.length)view.append(el('p','muted','Nenhuma rota no período selecionado.'));
+ else for(const g of days)view.append(card(g));
+ panel.append(view);
+}
+function renderDailyProfitability(rows){
+ const fields=[['date','Data'],['count','Rotas'],['revenue','Receita bruta'],['margin','Margem R$'],['pct','Margem %'],['deliveries','Entregas'],['weight','Peso (kg)'],['freight','Frete a pagar'],['toll','Pedágios'],['comp','Adicionais'],['total','Total a pagar'],['operatingCost','Desp. operacionais'],['adminCost','Desp. administrativas'],['icms','ICMS'],['aver','Averbação'],['cteCost','Emissão CT-e'],['goods','Valor mercadoria'],['pending','Pendências']];
+ const numeric=fields.slice(1).map(x=>x[0]).filter(k=>!['count','pct','pending'].includes(k));
+ const aggregate=arr=>{const g={count:arr.length,pending:arr.filter(r=>['toll','freight','revenue','totalTaxes','aver','adminCost','operatingCost','cteCost'].some(k=>r[k]==null)).length};for(const k of numeric)g[k]=arr.reduce((n,r)=>n+(Number(r[k])||0),0);g.pct=g.revenue?100*g.margin/g.revenue:null;return g;};
+ const groups=new Map();for(const r of rows){const d=String(r.date||'').slice(0,10);if(!groups.has(d))groups.set(d,[]);groups.get(d).push(r);}
+ const days=[...groups].map(([date,arr])=>({date,...aggregate(arr)}));
+ days.sort((a,b)=>{const x=a[dailySort],y=b[dailySort];if(x==null)return y==null?0:1;if(y==null)return -1;return (dailyAsc?1:-1)*(typeof x==='number'?x-y:String(x).localeCompare(String(y)));});
+ const host=$('management-cards');let panel=$('management-daily');if(!panel){panel=document.createElement('section');panel.id='management-daily';host.after(panel);}
+ panel.style.cssText='margin:16px 0;padding:12px;border:1px solid #dbe5ee;border-radius:10px;background:white';
+ const expanded=new Set([...panel.querySelectorAll('.daily-mobile details[open]')].map(n=>n.dataset.dailyKey));
+ panel.replaceChildren();const title=document.createElement('h3');title.textContent='Rentabilidade diária · Data da rota';panel.append(title);
+ const note=document.createElement('p');note.className='muted';note.textContent='Margem sobre receita bruta · mesmos critérios do faturamento · pendências indicam totais parciais · valores estimados.';panel.append(note);
+ const fmt=(k,v)=>k==='date'?(v?String(v).split('-').reverse().join('/'):'Sem data'):v==null?'—':k==='pct'?managementPct(v):['count','deliveries','weight','pending'].includes(k)?Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2}):managementMoney(v);
+ const wrap=document.createElement('div');wrap.className='daily-desktop';wrap.style.cssText='overflow:auto;max-height:65vh';const t=document.createElement('table');t.style.cssText='min-width:1900px;width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:12px';
+ const head=t.createTHead().insertRow();fields.forEach(([k,label],i)=>{const th=document.createElement('th');th.style.cssText='position:sticky;top:0;background:#e8f1f7;z-index:2;padding:8px';const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(dailySort===k?(dailyAsc?' ↑':' ↓'):' ↕');b.onclick=()=>{dailyAsc=dailySort===k?!dailyAsc:k!=='date';dailySort=k;renderDailyProfitability(rows);};th.append(b);head.append(th);});
+ const body=t.createTBody();const add=(parent,g,label)=>{const tr=parent.insertRow();fields.forEach(([k],i)=>{const td=tr.insertCell();td.textContent=k==='date'&&label?label:fmt(k,g[k]);td.style.cssText='padding:8px;border-bottom:1px solid #e5eaf0;text-align:'+(i?'right':'left');if(i===0){td.style.position='sticky';td.style.left='0';td.style.background='#f4f8fb';td.style.zIndex='1';}if(k==='pct'&&g.pct!=null){td.style.color=g.pct<10?'#b91c1c':g.pct<20?'#9a6700':'#15803d';td.style.fontWeight='700';}if(i<5)td.style.fontWeight='700';});};
+ days.forEach(g=>add(body,g));const foot=t.createTFoot();add(foot,aggregate(rows),'TOTAL');wrap.append(t);panel.append(wrap);
+ renderDailyMobile(panel,days,aggregate(rows),fields,fmt,expanded,()=>renderDailyProfitability(rows));
+ const exp=document.createElement('button');exp.type='button';exp.className='secondary';exp.textContent='Exportar CSV';exp.onclick=()=>{const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const lines=[fields.map(x=>x[1]),...days.map(g=>fields.map(([k])=>fmt(k,g[k]))),fields.map(([k])=>k==='date'?'TOTAL':fmt(k,aggregate(rows)[k]))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(l=>l.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rentabilidade-diaria.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};panel.append(exp);
+}
 function renderManagement(){
  requireFinanceOwner();
  const data=managementBillingCache||[];
@@ -2226,6 +2313,7 @@ function renderManagement(){
  if(from&&to&&from>to){$('management-info').textContent='A data inicial não pode ser posterior à data final.';return;}
  const driver=$('management-driver').value,profile=$('management-profile').value,city=$('management-city').value;
  const rows=data.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!driver||r.driver===driver)&&(!profile||r.profile===profile)&&(!city||r.city===city));
+ renderDailyProfitability(rows);
  const complete=rows.filter(r=>[r.revenue,r.icms,r.total,r.margin].every(v=>v!=null&&Number.isFinite(Number(v))));
  const incomplete=rows.length-complete.length;
  const sum=(key,arr=complete)=>arr.reduce((n,r)=>n+Number(r[key]||0),0);
@@ -2313,11 +2401,11 @@ for(const id of ['management-rank-metric','management-min-routes'])$(id).addEven
 for(const id of ['management-from','management-to','management-driver','management-profile','management-city'])$(id).addEventListener('change',renderManagement);
 $('management-refresh').onclick=()=>loadManagement().catch(e=>message(e.message,true));
 $('management-clear').onclick=()=>{for(const id of ['management-from','management-to','management-driver','management-profile','management-city'])$(id).value='';renderManagement();};
-$('billing-filter').onclick=()=>{billingPage=0;loadBilling().catch(e=>message(e.message,true));};
-$('billing-clear').onclick=()=>{for(const id of ['billing-driver','billing-year','billing-month','billing-fortnight','billing-profile','billing-margin','billing-payment-status'])$(id).value='';billingPage=0;loadBilling().catch(e=>message(e.message,true));};
+$('billing-filter').onclick=()=>{billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
+$('billing-clear').onclick=()=>{for(const id of ['billing-driver','billing-year','billing-month','billing-fortnight','billing-profile','billing-margin','billing-payment-status','billing-date-from','billing-date-to']){if($(id))$(id).value='';};billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
 $('billing-refresh').onclick=()=>loadBilling().catch(e=>message(e.message,true));
-$('billing-prev').onclick=()=>{billingPage=Math.max(0,billingPage-1);loadBilling().catch(e=>message(e.message,true));};
-$('billing-next').onclick=()=>{billingPage++;loadBilling().catch(e=>message(e.message,true));};
+$('billing-prev').onclick=()=>{billingPage=Math.max(0,billingPage-1);loadBilling(true).catch(e=>message(e.message,true));};
+$('billing-next').onclick=()=>{billingPage++;loadBilling(true).catch(e=>message(e.message,true));};
 
 $('finance-refresh').onclick=()=>loadFinanceParams().catch(e=>message(e.message,true));
 
