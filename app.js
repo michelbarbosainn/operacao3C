@@ -172,7 +172,7 @@ const coreBranchName=code=>({SUMARE:'Sumaré / SP',LONDRINA:'Londrina / PR'}[cod
 function programBranchIdentity(card,code){
  const palette={SUMARE:['#b5cf00','#f9fbef','#526400'],LONDRINA:['#119fe5','#f0f8ff','#08689e']};
  const colors=palette[code];if(!colors)return;
- card.dataset.branch=code;card.style.borderInlineStart='5px solid '+colors[0];card.style.backgroundColor=colors[1];
+ card.dataset.branch=code;card.style.borderInlineStart='5px solid '+colors[0];card.style.backgroundColor='#ffffff';card.style.paddingInlineStart='10px';
  const label=document.createElement('div');label.textContent=coreBranchName(code);label.style.cssText='font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:'+colors[2];card.prepend(label);
 }
 
