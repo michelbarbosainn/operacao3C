@@ -169,6 +169,13 @@ $('core-source-form').onsubmit=async e=>{e.preventDefault();if(coreContext?.role
 // Shared driver catalog. Identity/name/plate of existing rows is not modified here.
 let coreDriverCatalog=null;
 const coreBranchName=code=>({SUMARE:'Sumaré / SP',LONDRINA:'Londrina / PR'}[code]||code||'—');
+function programBranchIdentity(card,code){
+ const palette={SUMARE:['#b5cf00','#f9fbef','#526400'],LONDRINA:['#119fe5','#f0f8ff','#08689e']};
+ const colors=palette[code];if(!colors)return;
+ card.dataset.branch=code;card.style.borderInlineStart='5px solid '+colors[0];card.style.backgroundColor=colors[1];
+ const label=document.createElement('div');label.textContent=coreBranchName(code);label.style.cssText='font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:'+colors[2];card.prepend(label);
+}
+
 function coreBranchOptions(sel,items,all=false){const prev=sel.value;sel.replaceChildren();if(all)sel.add(new Option('Todas',''));for(const b of items)sel.add(new Option(b.name+' / '+b.uf,b.code));if([...sel.options].some(o=>o.value===prev))sel.value=prev;else if(!all&&[...sel.options].some(o=>o.value==='SUMARE'))sel.value='SUMARE';}
 async function loadDriverCatalog(){
  const c=await rpc('pcd_core_driver_catalog');coreDriverCatalog=c;
@@ -627,7 +634,7 @@ function sacRouteMatchesInvoice(route,invoice){
      foot.append(createAction());tr.children[10].append(document.createElement('br'),createAction());
     }
     foot.append(details);card.append(head,make('program-mobile-driver',r.route_name||'Rota não informada'),make('program-mobile-meta',[weight(r.summary_weight),r.delivery_count+' entregas','Londrina / PR'].join(' · ')),foot);
-    const planText=make('plan-whatsapp-wrap',r.plan_number);tr.children[0].replaceChildren(planText,card);
+    const planText=make('plan-whatsapp-wrap',r.plan_number);programBranchIdentity(card,'LONDRINA');tr.children[0].replaceChildren(planText,card);
    });
    note.textContent=plans.length+' rota(s) em preparação. Consulta gerencial e rascunho de negociação; sem escala, contabilização ou pagamento. Para esta prévia, o filtro de data utiliza a data de carregamento. Receita estimada pela tabela provisória, não lançada.';
    box.classList.remove('hidden');
@@ -811,7 +818,7 @@ async function loadRoutes(which){
    const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status',status));
    const action=document.createElement('button');action.type='button';action.textContent='Editar escala';action.disabled=edit.disabled;action.onclick=()=>{tr.classList.add('program-expanded');edit.click();};
    const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('program-expanded');details.textContent=expanded?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(expanded));};
-   foot.append(action,details);card.append(head,name,meta,foot);tr.children[0].append(card);
+   foot.append(action,details);card.append(head,name,meta,foot);programBranchIdentity(card,r.branch_code);tr.children[0].append(card);
 
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];
