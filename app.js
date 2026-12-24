@@ -58,6 +58,7 @@ $('logout').onclick=async()=>{await db.auth.signOut();location.reload();};
 // V13.41: indicadores no topo; dados reais da consulta ativa, sem RPC adicional.
 const topKpiCache=new Map();
 const topKpiTemplates={
+ 'driver-catalog':['Motoristas cadastrados','Sumaré','Londrina','Agregados','Spot','Inativos'],
  import:['Rotas cadastradas','Motoristas cadastrados','Disponíveis na data','Programados na data','Novas importações','Falhas de importação'],
  availability:['Motoristas cadastrados','Disponíveis','Indisponíveis','Programados','Inativos','Cadastros pendentes'],
  routes:['Rotas ofertadas','Programadas','A emplacar','Não embarcaram','Peso total','Entregas totais'],
@@ -90,7 +91,7 @@ const topNum=n=>Number(n||0).toLocaleString('pt-BR');
 
 async function refreshMetrics(){const day=$('availability-date').value||today();const [a,driverData]=await Promise.all([rpc('pcd_dashboard'),rpc('pcd_v8_drivers',{p_date:day})]);drivers=driverData;if($('metric-routes'))$('metric-routes').textContent=a.total_routes;if($('metric-drivers'))$('metric-drivers').textContent=drivers.length;if($('metric-available'))$('metric-available').textContent=drivers.filter(d=>d.day_status==='DISPONIVEL').length;if($('metric-assigned'))$('metric-assigned').textContent=drivers.filter(d=>d.day_status==='PROGRAMADO').length;topKpiUpdate('import',[topNum(a.total_routes),topNum(drivers.length),topNum(drivers.filter(d=>d.day_status==='DISPONIVEL').length),topNum(drivers.filter(d=>d.day_status==='PROGRAMADO').length),'—','—']);}
 async function showTab(t){const start=performance.now();try{return await showTabMeasured(t);}finally{perfRecord('tab:'+t,start,null);}}
-async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
+async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','driver-catalog','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 const programPanel=document.querySelector('#panel-routes');
 if(programPanel){
@@ -128,6 +129,33 @@ cadToggle.onclick=()=>{if(document.body.classList.contains('sidebar-collapsed'))
 
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>showTab(b.dataset.go));
 $('availability-date').value=today();
+
+// Shared driver catalog. Identity/name/plate of existing rows is not modified here.
+let coreDriverCatalog=null;
+const coreBranchName=code=>({SUMARE:'Sumaré / SP',LONDRINA:'Londrina / PR'}[code]||code||'—');
+function coreBranchOptions(sel,items,all=false){const prev=sel.value;sel.replaceChildren();if(all)sel.add(new Option('Todas',''));for(const b of items)sel.add(new Option(b.name+' / '+b.uf,b.code));if([...sel.options].some(o=>o.value===prev))sel.value=prev;else if(!all&&[...sel.options].some(o=>o.value==='SUMARE'))sel.value='SUMARE';}
+async function loadDriverCatalog(){
+ const c=await rpc('pcd_core_driver_catalog');coreDriverCatalog=c;
+ coreBranchOptions($('core-driver-filter'),c.branches||[],true);coreBranchOptions($('core-driver-branch'),c.branches||[]);
+ $('core-driver-form').classList.toggle('hidden',!c.can_edit);renderDriverCatalog();
+}
+function renderDriverCatalog(){
+ const c=coreDriverCatalog;if(!c)return;
+ const search=norm($('core-driver-search').value),branch=$('core-driver-filter').value;
+ const all=c.drivers||[],shown=all.filter(d=>(!branch||d.home_branch_code===branch)&&(!search||norm(d.name+' '+d.plate).includes(search)));
+ topKpiUpdate('driver-catalog',[all.length,all.filter(d=>d.home_branch_code==='SUMARE').length,all.filter(d=>d.home_branch_code==='LONDRINA').length,all.filter(d=>d.category==='AGREGADO').length,all.filter(d=>d.category==='SPOT').length,all.filter(d=>d.base_status==='INATIVO').length].map(topNum));
+ $('core-driver-table').innerHTML=table(['Motorista','Placa','Perfil','Categoria','Filial de vínculo','Situação','Ações'],shown.map(d=>[d.name,d.plate,d.profile,d.category,coreBranchName(d.home_branch_code),d.base_status,'']));
+ $('core-driver-table').querySelectorAll('tbody tr').forEach((tr,i)=>{
+  const d=shown[i];if(!d||!c.can_edit)return;
+  const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Alterar filial';
+  b.onclick=()=>{modal('Alterar filial de vínculo',d.name+' · '+d.plate,'<label for="core-change-branch">Nova filial</label><select id="core-change-branch"></select><p class="note">O histórico das rotas e pagamentos não será alterado.</p>',async()=>{const branch=$('core-change-branch').value;if(!branch)throw Error('Selecione a filial');await rpc('pcd_core_save_driver',{p_branch:branch,p_driver_id:d.id});await loadDriverCatalog();});coreBranchOptions($('core-change-branch'),c.branches||[]);$('core-change-branch').value=d.home_branch_code;};
+  tr.lastElementChild.append(b);
+ });
+}
+$('core-driver-refresh').onclick=()=>loadDriverCatalog().catch(e=>message(e.message,true));
+$('core-driver-search').oninput=renderDriverCatalog;$('core-driver-filter').onchange=renderDriverCatalog;
+$('core-driver-form').onsubmit=async e=>{e.preventDefault();if(!coreDriverCatalog?.can_edit)return;const b=$('core-driver-save');b.disabled=true;try{await rpc('pcd_core_save_driver',{p_branch:$('core-driver-branch').value,p_name:$('core-driver-name').value,p_plate:$('core-driver-plate').value,p_profile:$('core-driver-profile').value,p_category:$('core-driver-category').value});$('core-driver-form').reset();await loadDriverCatalog();await refreshMetrics();message('Motorista cadastrado na base única.');}catch(e){message(e.message,true);}finally{b.disabled=false;}};
+
 async function loadAvailability(){
  drivers=await rpc('pcd_v8_drivers',{p_date:$('availability-date').value});
  const cat=avSelected('availability-category'),profile=avSelected('availability-profile'),status=avSelected('availability-status'),query=norm($('availability-search').value);
@@ -835,8 +863,20 @@ const PROFILE_ORDER=['FIORINO','VAN','VUC','MEDIO'];
 function brDate(s){if(!s)return '—';const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(s);}
 function isoDateBR(s){const m=String(s||'').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)throw Error('Informe a data em DD/MM/AAAA');const iso=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(iso+'T12:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==iso)throw Error('Data inválida');return iso;}
 function driverPriority(d,r){const want=PROFILE_ORDER.indexOf(norm(r.vehicle_profile)),got=PROFILE_ORDER.indexOf(norm(d.profile));const available=d.day_status==='DISPONIVEL';return (available?0:10)+(got===want?0:got>want?1:2);}
-async function assignDriver(r,id){const d=(await rpc('pcd_v8_drivers',{p_date:r.route_date||r.loading_on})).find(x=>Number(x.id)===Number(id));if(!d)throw Error('Motorista não encontrado');const desired=PROFILE_ORDER.indexOf(norm(r.vehicle_profile)),actual=PROFILE_ORDER.indexOf(norm(d.profile));if(actual<desired&&!confirm('O perfil do motorista é inferior ao solicitado. Confirmar negociação excepcional?'))return false;let result=await rpc('pcd_v8_assign',{p_route_id:r.id,p_driver_id:Number(id),p_confirm_second:false});if(result.requires_confirmation){if(!confirm(result.message||'Motorista indisponível ou com outra rota. Confirma a escala negociada?'))return false;result=await rpc('pcd_v8_assign',{p_route_id:r.id,p_driver_id:Number(id),p_confirm_second:true});}return true;}
-async function openAssign(r){const all=await rpc('pcd_v8_drivers',{p_date:r.route_date||r.loading_on});const eligible=all.filter(d=>d.base_status!=='INATIVO').sort((a,b)=>driverPriority(a,r)-driverPriority(b,r)||a.name.localeCompare(b.name,'pt-BR'));const options=eligible.map(d=>`<option value="${d.id}">${esc(d.name)} · ${esc(d.profile)} · ${esc(d.plate)} · ${esc(d.day_status)}${Number(d.routes_count)?' ('+d.routes_count+' rota(s))':''}</option>`).join('');modal('Escalar motorista',`Plano ${r.plan_number} · ${brDate(r.route_date||r.loading_on)} · ${r.city} · ${r.vehicle_profile}`,`<label>Motoristas (compatíveis disponíveis primeiro)</label><select id="pick-driver"><option value="">Selecione...</option>${options}</select><p class="muted" id="pick-plate">A placa será preenchida automaticamente.</p><p class="note">Motoristas de perfil inferior, já programados ou indisponíveis exigem confirmação. Hierarquia: FIORINO &lt; VAN &lt; VUC &lt; MEDIO.</p>`,async()=>{const id=Number($('pick-driver').value);if(!id)throw Error('Selecione o motorista');if(!await assignDriver(r,id))throw Error('Escala cancelada');});$('pick-driver').onchange=()=>{const d=eligible.find(x=>x.id===Number($('pick-driver').value));$('pick-plate').textContent=d?`Placa: ${d.plate} · ${d.profile}`:'Selecione um motorista';};}
+async function assignDriver(r,id){
+ const d=(await rpc('pcd_v8_drivers',{p_date:r.route_date||r.loading_on})).find(x=>Number(x.id)===Number(id));if(!d)throw Error('Motorista não encontrado');
+ const desired=PROFILE_ORDER.indexOf(norm(r.vehicle_profile)),actual=PROFILE_ORDER.indexOf(norm(d.profile));if(actual<desired&&!confirm('O perfil do motorista é inferior ao solicitado. Confirmar negociação excepcional?'))return false;
+ let branchConfirmed=false,secondConfirmed=false,home=null,routeBranch=null;
+ for(let attempt=0;attempt<4;attempt++){
+  const result=await rpc('pcd_core_assign',{p_route_id:r.id,p_driver_id:Number(id),p_confirm_second:secondConfirmed,p_confirm_branch:branchConfirmed,p_expected_home:home,p_expected_branch:routeBranch});
+  if(result.requires_branch_confirmation){home=result.home_branch;routeBranch=result.route_branch;if(!confirm('Motorista não está em sua base de operação. Filial de vínculo: '+coreBranchName(home)+'; filial da rota: '+coreBranchName(routeBranch)+'. Confirma a escala?'))return false;branchConfirmed=true;continue;}
+  if(result.requires_confirmation){if(!confirm(result.message||'Motorista indisponível ou com outra rota. Confirma a escala negociada?'))return false;secondConfirmed=true;continue;}
+  if(result.ok===true)return true;
+  throw Error('Escala não confirmada pelo banco');
+ }
+ throw Error('Dados da escala alterados. Atualize a programação e tente novamente.');
+}
+async function openAssign(r){const all=await rpc('pcd_v8_drivers',{p_date:r.route_date||r.loading_on});const eligible=all.filter(d=>d.base_status!=='INATIVO').sort((a,b)=>driverPriority(a,r)-driverPriority(b,r)||a.name.localeCompare(b.name,'pt-BR'));const options=eligible.map(d=>`<option value="${d.id}">${esc(d.name)} · ${esc(d.profile)} · ${esc(d.plate)} · ${esc(coreBranchName(d.home_branch_code))} · ${esc(d.day_status)}${Number(d.routes_count)?' ('+d.routes_count+' rota(s))':''}</option>`).join('');modal('Escalar motorista',`Plano ${r.plan_number} · ${brDate(r.route_date||r.loading_on)} · ${r.city} · ${r.vehicle_profile}`,`<label>Motoristas (compatíveis disponíveis primeiro)</label><select id="pick-driver"><option value="">Selecione...</option>${options}</select><p class="muted" id="pick-plate">A placa será preenchida automaticamente.</p><p class="note">Motoristas de perfil inferior, já programados ou indisponíveis exigem confirmação. Hierarquia: FIORINO &lt; VAN &lt; VUC &lt; MEDIO.</p>`,async()=>{const id=Number($('pick-driver').value);if(!id)throw Error('Selecione o motorista');if(!await assignDriver(r,id))throw Error('Escala cancelada');});$('pick-driver').onchange=()=>{const d=eligible.find(x=>x.id===Number($('pick-driver').value));$('pick-plate').textContent=d?`Placa: ${d.plate} · ${d.profile}`:'Selecione um motorista';};}
 function openContinuity(r,action="CONTINUAR"){
  const d=r.route_date||r.loading_on||'';
  modal(action==='TRANSFERIR'?'Transferir carro':'Continuar rota',`Plano ${r.plan_number} · ${brDate(d)} · ${r.city||''}`,
@@ -947,12 +987,12 @@ async function inlineAssign(r,cell){
    const no=document.createElement('button');no.className='picker-no-board';no.innerHTML='<strong>Não embarcou</strong><small>Rota ofertada, mas não atendida · exige justificativa</small>';
    no.onclick=()=>{close();openNoBoard(r);};list.append(no);
    let last=-1;
-   for(const d of eligible){if(q&&!norm(d.name+' '+d.plate+' '+d.profile).includes(q))continue;
+   for(const d of eligible){if(q&&!norm(d.name+' '+d.plate+' '+d.profile+' '+coreBranchName(d.home_branch_code)).includes(q))continue;
     const priority=driverPriority(d,r);const group=priority>=10?3:priority===0?0:priority===1?1:2;
     if(group!==last){const h=document.createElement('div');h.className='picker-group';h.textContent=['Disponíveis · mesmo perfil','Disponíveis · perfil superior','Outros disponíveis','Programados ou indisponíveis'][group];list.append(h);last=group;}
     const btn=document.createElement('button');btn.className='picker-option';
     const name=document.createElement('span');name.className='picker-driver-name';name.textContent=d.name;
-    const detail=document.createElement('small');detail.textContent=`${d.profile} · ${d.plate||'Sem placa'} · ${d.day_status}${Number(d.routes_count)?' · '+d.routes_count+' rota(s)':''}`;
+    const detail=document.createElement('small');detail.textContent=`${d.profile} · ${d.plate||'Sem placa'} · ${coreBranchName(d.home_branch_code)} · ${d.day_status}${Number(d.routes_count)?' · '+d.routes_count+' rota(s)':''}`;
     const marker=document.createElement('span');marker.className='picker-dot '+(d.day_status==='DISPONIVEL'?'yes':'no');
     const body=document.createElement('span');body.className='picker-driver-text';body.append(name,detail);btn.append(marker,body);
     btn.onclick=async()=>{btn.disabled=true;try{if(await assignDriver(r,d.id)){close();await loadRoutes('routes');await refreshMetrics();message('Motorista escalado com sucesso.');}}catch(e){message(e.message,true);}finally{btn.disabled=false;}};
