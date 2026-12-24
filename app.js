@@ -606,18 +606,18 @@ function sacRouteMatchesInvoice(route,invoice){
   try{
    const review=await rpc('pcd_core_verified_import_review',{p_branch:'LONDRINA'});
    if(generation!==routePreviewGeneration||coreContext!==context||review?.operational_enabled||review?.review_only!==true)return;
-   const plans=(review.rows||[]).filter(r=>r.source_kind==='PROGRAMMING'&&(!q||norm(r.plan_number+' '+r.route_name).includes(q))&&(!date||String(r.loading_date||'').slice(0,10)===date)&&(!profile||norm(r.source_profile)===profile||profile==='34'&&norm(r.source_profile).startsWith('34')));
+   const plans=(review.rows||[]).filter(r=>r.source_kind==='PROGRAMMING'&&(!q||norm(r.plan_number+' '+r.route_name).includes(q))&&(!date||String(r.route_date||r.loading_date||'').slice(0,10)===date)&&(!profile||norm(r.source_profile)===profile||profile==='34'&&norm(r.source_profile).startsWith('34')));
    if(!plans.length)return;
    let tariffs=[];
    try{const result=await rpc('pcd_core_londrina_tariff_preview');if(result?.financial_posting===false)tariffs=result.rows||[];}catch(e){console.warn('Prévia tarifária indisponível:',e.message);}
    if(generation!==routePreviewGeneration||coreContext!==context)return;
    const fmt=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
    const weight=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg';
-   const headers=['Plano','Filial','Data car.','Cidade / rota','Peso','Notas fiscais','Entregas','Perfil','Modalidade','Receita preliminar','Conciliação'];
+   const headers=['Plano','Filial','Data rota','Cidade / rota','Peso','Notas fiscais','Entregas','Perfil','Modalidade','Receita preliminar','Conciliação'];
    const prepared=plans.map(r=>{
     const matches=tariffs.filter(t=>String(t.plan_number)===String(r.plan_number)&&String(t.loading_date)===String(r.loading_date));
     const t=matches.length===1?matches[0]:null;
-    return {r,t,values:[r.plan_number,'Londrina / PR',brDate(r.loading_date),r.route_name,weight(r.summary_weight),r.invoice_count,r.delivery_count,t?.profile||r.source_profile,t?.mode||'—',fmt(t?.status==='PREVIA_CALCULADA'?t.tariff_reference:null),r.financial_review==='CONCILIADO'?'Conciliado':'Revisar resumo comercial']};
+    return {r,t,values:[r.plan_number,'Londrina / PR',brDate(r.route_date||r.loading_date),r.route_name,weight(r.summary_weight),r.invoice_count,r.delivery_count,t?.profile||r.source_profile,t?.mode||'—',fmt(t?.status==='PREVIA_CALCULADA'?t.tariff_reference:null),r.financial_review==='CONCILIADO'?'Conciliado':'Revisar resumo comercial']};
    });
    target.innerHTML=table(headers,prepared.map(p=>p.values));
    target.querySelectorAll('tbody tr').forEach((tr,i)=>{
@@ -625,7 +625,7 @@ function sacRouteMatchesInvoice(route,invoice){
     [...tr.children].forEach((td,j)=>td.dataset.programLabel=headers[j]);
     const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
     const card=make('program-mobile-card',''),head=make('program-mobile-head','');
-    head.append(make('program-mobile-plan','PLANO '+r.plan_number),make('program-mobile-date','Car. '+brDate(r.loading_date)));
+    head.append(make('program-mobile-plan','PLANO '+r.plan_number),make('program-mobile-date','Rota '+brDate(r.route_date||r.loading_date)));
     const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status','EM PREPARAÇÃO'));
     const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');
     details.onclick=()=>{const open=tr.classList.toggle('program-expanded');details.textContent=open?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(open));};
