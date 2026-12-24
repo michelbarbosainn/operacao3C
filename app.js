@@ -16,6 +16,7 @@ async function rpc(fn,args={}){const start=performance.now();let ok=false;try{co
 let loginTransition=false;
 const FINANCE_OWNER_EMAIL='michelbarbosa@innovasl.com.br';
 let financeOwner=false;
+let coreContext=null;
 function requireFinanceOwner(){if(!financeOwner)throw Error('Faturamento restrito ao usuário autorizado.');}
 
 async function init(){
@@ -44,6 +45,7 @@ async function enter(user){
   $('main').classList.remove('hidden');
   $('logout').classList.remove('hidden');
   $('message').classList.add('hidden');
+  try{await loadCoreContext();}catch(e){message('Não foi possível validar o vínculo da filial: '+e.message,true);}
   // As consultas são independentes da autenticação e não devem forçar novo login.
   try{await refreshMetrics();}catch(e){message('Sessão mantida. Falha ao atualizar indicadores: '+e.message,true);}
   try{await showTab('routes');}catch(e){message('Sessão mantida. Falha ao carregar programação: '+e.message,true);}
@@ -58,6 +60,7 @@ $('logout').onclick=async()=>{await db.auth.signOut();location.reload();};
 // V13.41: indicadores no topo; dados reais da consulta ativa, sem RPC adicional.
 const topKpiCache=new Map();
 const topKpiTemplates={
+ 'import-sources':['Origens cadastradas','Autorizadas','Suspensas','Lotes de rotas','Lotes de notas','Filiais'],
  'driver-catalog':['Motoristas cadastrados','Sumaré','Londrina','Agregados','Spot','Inativos'],
  import:['Rotas cadastradas','Motoristas cadastrados','Disponíveis na data','Programados na data','Novas importações','Falhas de importação'],
  availability:['Motoristas cadastrados','Disponíveis','Indisponíveis','Programados','Inativos','Cadastros pendentes'],
@@ -91,7 +94,7 @@ const topNum=n=>Number(n||0).toLocaleString('pt-BR');
 
 async function refreshMetrics(){const day=$('availability-date').value||today();const [a,driverData]=await Promise.all([rpc('pcd_dashboard'),rpc('pcd_v8_drivers',{p_date:day})]);drivers=driverData;if($('metric-routes'))$('metric-routes').textContent=a.total_routes;if($('metric-drivers'))$('metric-drivers').textContent=drivers.length;if($('metric-available'))$('metric-available').textContent=drivers.filter(d=>d.day_status==='DISPONIVEL').length;if($('metric-assigned'))$('metric-assigned').textContent=drivers.filter(d=>d.day_status==='PROGRAMADO').length;topKpiUpdate('import',[topNum(a.total_routes),topNum(drivers.length),topNum(drivers.filter(d=>d.day_status==='DISPONIVEL').length),topNum(drivers.filter(d=>d.day_status==='PROGRAMADO').length),'—','—']);}
 async function showTab(t){const start=performance.now();try{return await showTabMeasured(t);}finally{perfRecord('tab:'+t,start,null);}}
-async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','driver-catalog','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
+async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='import-sources'&&coreContext?.role!=='ADMIN'){message('Cadastro de origens restrito à administração.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','driver-catalog','import-sources','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='import-sources')await loadSourceCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 const programPanel=document.querySelector('#panel-routes');
 if(programPanel){
@@ -129,6 +132,39 @@ cadToggle.onclick=()=>{if(document.body.classList.contains('sidebar-collapsed'))
 
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>showTab(b.dataset.go));
 $('availability-date').value=today();
+
+
+// Multi-Filial Core: scope is enforced by RPC. UI only reflects user's authorized scope.
+async function loadCoreContext(){
+ coreContext=null;
+ $('core-source-nav').classList.add('hidden');$('core-source-nav').disabled=true;
+ for(const id of ['route','sac'])$(id+'-branch-wrap').classList.add('hidden');
+ const c=await rpc('pcd_core_context');coreContext=c;
+ $('core-source-nav').classList.toggle('hidden',c.role!=='ADMIN');$('core-source-nav').disabled=c.role!=='ADMIN';
+ for(const id of ['route','sac']){
+  coreBranchOptions($(id+'-branch'),c.branches||[],!!c.can_select_branch);
+  if(!c.can_select_branch)$(id+'-branch').value=c.branch_code||'';
+  $(id+'-branch-wrap').classList.toggle('hidden',!c.can_select_branch);
+ }
+}
+function queryBranch(prefix){return coreContext?.can_select_branch?($(prefix+'-branch').value||null):null;}
+for(const p of ['route','sac'])$(p+'-branch').onchange=()=>{const t=p==='route'?'routes':'sac';pages[t]=0;loadRoutes(t).catch(e=>message(e.message,true));};
+let sourceCatalog=null;
+async function loadSourceCatalog(){
+ sourceCatalog=await rpc('pcd_core_sources_catalog');
+ const c=sourceCatalog,rows=c.sources||[];
+ coreBranchOptions($('core-source-branch'),c.branches||[]);
+ topKpiUpdate('import-sources',[rows.length,rows.filter(x=>x.enabled).length,rows.filter(x=>!x.enabled).length,rows.reduce((n,x)=>n+Number(x.route_batches||0),0),rows.reduce((n,x)=>n+Number(x.invoice_batches||0),0),new Set(rows.map(x=>x.branch_code)).size].map(topNum));
+ $('core-source-table').innerHTML=table(['Origem','Filial','Canal','Autorização','Lotes de rotas','Lotes de notas','Ações'],rows.map(x=>[x.sender_email||'Importação existente',coreBranchName(x.branch_code),x.channel==='GMAIL'?'Gmail':'Sumaré · existente',x.enabled?'Autorizada':'Suspensa',x.route_batches,x.invoice_batches,'']));
+ $('core-source-table').querySelectorAll('tbody tr').forEach((tr,i)=>{
+  const x=rows[i];if(x.channel!=='GMAIL')return;
+  const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent=x.enabled?'Suspender':'Autorizar';
+  b.onclick=async()=>{if(!confirm((x.enabled?'Suspender':'Autorizar')+' o remetente '+x.sender_email+'? O agendamento da filial não será alterado.'))return;b.disabled=true;try{await rpc('pcd_core_save_source',{p_sender:x.sender_email,p_branch:x.branch_code,p_enabled:!x.enabled});await loadSourceCatalog();message('Origem atualizada.');}catch(e){message(e.message,true);}finally{b.disabled=false;}};
+  tr.lastElementChild.append(b);
+ });
+}
+$('core-source-refresh').onclick=()=>loadSourceCatalog().catch(e=>message(e.message,true));
+$('core-source-form').onsubmit=async e=>{e.preventDefault();if(coreContext?.role!=='ADMIN')return;const b=$('core-source-save');b.disabled=true;try{await rpc('pcd_core_save_source',{p_sender:$('core-source-email').value,p_branch:$('core-source-branch').value,p_enabled:true});$('core-source-email').value='';await loadSourceCatalog();message('Remetente vinculado à filial.');}catch(e){message(e.message,true);}finally{b.disabled=false;}};
 
 // Shared driver catalog. Identity/name/plate of existing rows is not modified here.
 let coreDriverCatalog=null;
@@ -237,13 +273,13 @@ async function perfMap(items, worker, concurrency=4){
   while(next<items.length){const i=next++;result[i]=await worker(items[i]);}
  }));return result;
 }
-async function v13FetchAll(search){
- const args={p_search:search,p_date:null,p_limit:50};
- const first=await rpc('pcd_v8_routes',{...args,p_offset:0});
+async function v13FetchAll(search,branch=null,routeDate=null){
+ const args={p_search:search,p_date:routeDate||null,p_limit:100,p_branch:branch};
+ const first=await rpc('pcd_core_routes',{...args,p_offset:0});
  const total=Number(first.total)||0;
- const offsets=Array.from({length:Math.max(0,Math.ceil(total/50)-1)},(_,i)=>(i+1)*50);
+ const offsets=Array.from({length:Math.max(0,Math.ceil(total/100)-1)},(_,i)=>(i+1)*100);
  const parts=await perfMap(offsets,async offset=>{
-  const part=await rpc('pcd_v8_routes',{...args,p_offset:offset});
+  const part=await rpc('pcd_core_routes',{...args,p_offset:offset});
   if(!Array.isArray(part?.rows)||Number(part.total)!==total)throw Error('Consulta alterada durante a leitura. Atualize e tente novamente.');
   return part.rows;
  });
@@ -504,7 +540,7 @@ async function loadRoutes(which){
  let a,data;
  if(which==='routes'){
   const routeDate=$('route-date').value,requestDate=$('route-request-date').value,driver=norm($('route-driver').value);
-  const all=await v13FetchAll(search);
+  const all=await v13FetchAll(search,queryBranch('route'),routeDate);
   const selectedStatuses=selectedRouteStatuses();
   const filtered=all.filter(r=>(!routeDate||String(r.route_date||'').slice(0,10)===routeDate)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
   totals.routes=filtered.length;v13Filtered=sortRouteRows(filtered);v13RenderSummary(filtered);
@@ -515,7 +551,7 @@ async function loadRoutes(which){
   const routeDate=$('sac-date').value,requestDate=$('sac-request-date').value,driver=norm($('sac-driver').value);
   const selectedStatuses=selectedSACStatuses();
   const invoice=await sacFindInvoicePlans($('sac-invoice')?.value);
-  const all=await v13FetchAll(search);
+  const all=await v13FetchAll(search,queryBranch('sac'),routeDate);
   const filtered=all.filter(r=>sacRouteMatchesInvoice(r,invoice)&&(!routeDate||String(r.route_date||'').slice(0,10)===routeDate)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
   totals.sac=filtered.length;
   const countStatus=name=>filtered.filter(r=>routeDisplayStatus(r)===name).length;
