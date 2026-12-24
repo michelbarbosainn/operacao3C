@@ -1160,3 +1160,14 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #route-table .program-mobile-meta,#route-table .program-mobile-date{font-size:11px!important;line-height:1.35}
  #route-table .program-mobile-footer button{min-height:44px!important;font-size:11px!important;border-radius:8px!important}
 }
+
+/* Clean Interface: mobile heading hierarchy and quieter indicators */
+@media(max-width:740px){
+ .data-panel>.head{align-items:flex-start!important;gap:10px!important;text-align:left!important}
+ .data-panel>.head h1{font-size:19px!important;font-weight:600!important;line-height:1.25!important;letter-spacing:-.025em;text-align:left!important;margin:0 0 5px!important}
+ .data-panel>.head p{font-size:12px!important;line-height:1.45!important;text-align:left!important;color:#64748b}
+ #panel-routes>.head>.row{gap:6px!important;flex-wrap:wrap!important}
+ #panel-routes>.head button{font-size:11px!important;font-weight:500!important;min-height:40px!important;padding:7px 9px!important;border-radius:8px!important}
+ #panel-routes .route-compact-filters{background:#fff!important;border-color:#e5eaf0!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis>.stat{border:1px solid #e2e8f0!important;border-top:1px solid #e2e8f0!important;background:#fff!important}
+}
