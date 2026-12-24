@@ -665,8 +665,14 @@ async function loadRoutes(which){
   const routeDate=$('sac-date').value,requestDate=$('sac-request-date').value,driver=norm($('sac-driver').value);
   const selectedStatuses=selectedSACStatuses();
   const invoice=await sacFindInvoicePlans($('sac-invoice')?.value);
-  const all=await v13FetchAll(search,queryBranch('sac'),routeDate);
-  const filtered=all.filter(r=>sacRouteMatchesInvoice(r,invoice)&&(!routeDate||String(r.route_date||'').slice(0,10)===routeDate)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
+  const branch=queryBranch('sac');
+  const all=await v13FetchAll(search,branch,routeDate);
+  if(routeDate&&(!branch||branch==='LONDRINA')){
+   const previous=await v13FetchAll(search,'LONDRINA',null);
+   const seen=new Set(all.map(r=>String(r.id)));
+   for(const r of previous){const origin=String(r.route_date||'').slice(0,10);if(origin&&origin<routeDate&&r.is_active&&['PROGRAMADO','EM ROTA','EMPLACAR'].includes(routeDisplayStatus(r))&&!seen.has(String(r.id))){all.push({...r,sac_carryover:true});seen.add(String(r.id));}}
+  }
+  const filtered=all.filter(r=>sacRouteMatchesInvoice(r,invoice)&&(!routeDate||String(r.route_date||'').slice(0,10)===routeDate||r.sac_carryover===true)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
   totals.sac=filtered.length;
   const countStatus=name=>filtered.filter(r=>routeDisplayStatus(r)===name).length;
   const sacCards=[['Rotas acompanhadas',filtered.length],['Em rota',countStatus('EM ROTA')],['Concluídas',countStatus('CONCLUÍDO')],['Não embarcaram',countStatus('NÃO EMBARCOU')],['Entregas previstas',filtered.reduce((n,r)=>n+(Number(r.delivery_count)||0),0)],['Ocorrências','—']];
@@ -732,7 +738,7 @@ async function loadRoutes(which){
    btn.onclick=()=>openComplementPopup(btn,r.plan_number,full==='—'?'':full,r.id,which);
    complementCell.append(btn);
   }
-  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);const action=document.createElement('button');action.type='button';action.className='sac-mobile-open';action.textContent='Abrir SAC / notas';action.onclick=()=>openPlanInvoices(r);tr.children[0].append(action);tr.children[0].classList.add('sac-mobile-plan');Array.from(tr.children).forEach((td,j)=>td.dataset.sacLabel=headers[j]);const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-mobile-details';toggle.textContent='Detalhes ▾';toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{const open=tr.classList.toggle('sac-expanded');toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Recolher ▴':'Detalhes ▾';};tr.children[0].append(toggle);
+  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);if(r.sac_carryover){const carry=document.createElement('div');carry.textContent='Remanescente · '+brDate(r.route_date);carry.style.cssText='font-size:11px;font-weight:700;color:#08689e';tr.children[0].append(carry);}const action=document.createElement('button');action.type='button';action.className='sac-mobile-open';action.textContent='Abrir SAC / notas';action.onclick=()=>openPlanInvoices(r);tr.children[0].append(action);tr.children[0].classList.add('sac-mobile-plan');Array.from(tr.children).forEach((td,j)=>td.dataset.sacLabel=headers[j]);const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-mobile-details';toggle.textContent='Detalhes ▾';toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{const open=tr.classList.toggle('sac-expanded');toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Recolher ▴':'Detalhes ▾';};tr.children[0].append(toggle);
    const card=document.createElement('div');card.className='sac-native-card';
    const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
    const head=make('sac-native-head','');head.append(make('sac-native-plan','PLANO '+(r.plan_number||'—')),make('sac-native-date',brDate(r.route_date)));
