@@ -36,6 +36,11 @@ async function enter(user){
    await db.auth.signOut();throw Error('Acesso restrito a contas corporativas @innovasl.com.br.');
   }
   $('who').textContent=user.email;
+  const mfNav=$('multi-branch-nav');
+  if(mfNav){mfNav.classList.add('hidden');mfNav.disabled=true;mfNav.onclick=()=>location.assign('./filiais.html');
+   // Fail closed; legacy Sumaré access is not modified by this navigation link.
+   try{const {data,error}=await db.from('innova_mf_access').select('role,active').eq('user_id',user.id).maybeSingle();if(!error&&data?.active&&['ADMIN','GESTAO'].includes(data.role)){mfNav.classList.remove('hidden');mfNav.disabled=false;}}catch(e){console.warn('Gestão multi-filial indisponível');}
+  }
   const financeAdmin=String(user.email||'').trim().toLowerCase()===FINANCE_OWNER_EMAIL;
   financeOwner=financeAdmin;
   document.querySelectorAll('#people-nav, [data-tab="billing"], [data-tab="management"], [data-tab="accounts-payable"]').forEach(el=>{el.classList.toggle('hidden',!financeOwner);el.disabled=!financeOwner;});
