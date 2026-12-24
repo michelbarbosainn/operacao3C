@@ -1137,3 +1137,12 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 /* Reserve billing summary space during initial loading. */
 @media(min-width:741px){#billing-stats:not(.hidden){min-height:140px;align-content:start}}
 #billing-stats:empty::before{content:'Carregando indicadores financeiros…';display:block;padding:16px;color:#64748b;grid-column:1/-1}
+
+/* Compact mobile programming KPIs */
+@media(max-width:740px){
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis{gap:6px!important;margin-bottom:10px!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis>.stat{min-height:56px!important;padding:7px 8px!important;border-radius:9px!important;border-top-width:2px!important;box-shadow:none!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis>.stat .muted{font-size:10px!important;font-weight:500!important;line-height:1.2!important;min-height:0!important;padding:0!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis>.stat strong{font-size:16px!important;font-weight:600!important;line-height:1.2!important;margin-top:5px!important;font-variant-numeric:tabular-nums;overflow-wrap:normal!important}
+ body:has(#panel-routes:not(.hidden)) #innova-top-kpis>.stat:nth-child(5) strong{font-size:13px!important;overflow-wrap:anywhere!important}
+}
