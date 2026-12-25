@@ -594,6 +594,21 @@ function sacRouteMatchesInvoice(route,invoice){
   redraw();
  }
 
+ function openLondrinaPreparationDate(route){
+  if(!['ADMIN','GESTAO'].includes(coreContext?.role)||!route.message_id||!Number.isInteger(Number(route.date_revision)))throw Error('Atualize a preparação para alterar a data.');
+  const ctx=coreContext,loading=String(route.loading_date||'').slice(0,10),current=String(route.route_date||loading).slice(0,10);
+  modal('Data da rota · Londrina','Plano '+route.plan_number+' · '+(route.route_name||''),
+   '<p class="note">Data original do carregamento: <strong>'+esc(brDate(loading))+'</strong>. Esta alteração vale somente para a preparação; não escala o motorista nem lança receita ou despesa.</p>'+
+   '<label for="prep-route-date">Data da rota</label><input id="prep-route-date" type="date" required min="'+esc(loading)+'" value="'+esc(current)+'">',
+   async()=>{
+    if(coreContext!==ctx||!['ADMIN','GESTAO'].includes(coreContext?.role))throw Error('Sessão alterada');
+    const el=$('prep-route-date'),date=el.value;
+    if(!date||!el.validity.valid||date<loading)throw Error('Informe uma data igual ou posterior ao carregamento.');
+    const result=await rpc('pcd_core_set_londrina_preparation_date',{p_message_id:route.message_id,p_plan:String(route.plan_number),p_expected_revision:Number(route.date_revision),p_route_date:date});
+    if(result?.operational_posting!==false||result.route_date!==date)throw Error('Resposta inesperada ao salvar data.');
+   });
+  $('modal-save').textContent='Salvar data';
+ }
  let routePreviewGeneration=0;
  async function renderLondrinaPreparation(generation){
   const box=$('route-preview'), target=$('route-preview-table'), note=$('route-preview-note');
@@ -617,7 +632,7 @@ function sacRouteMatchesInvoice(route,invoice){
    const prepared=plans.map(r=>{
     const matches=tariffs.filter(t=>String(t.plan_number)===String(r.plan_number)&&String(t.loading_date)===String(r.loading_date));
     const t=matches.length===1?matches[0]:null;
-    return {r,t,values:[r.plan_number,'Londrina / PR',brDate(r.route_date||r.loading_date),r.route_name,weight(r.summary_weight),r.invoice_count,r.delivery_count,t?.profile||r.source_profile,t?.mode||'—',fmt(t?.status==='PREVIA_CALCULADA'?t.tariff_reference:null),r.financial_review==='CONCILIADO'?'Conciliado':'Revisar resumo comercial']};
+    return {r,t,values:[r.plan_number,'Londrina / PR',brDate(r.route_date||r.loading_date),r.route_name,weight(r.summary_weight),r.invoice_count,r.delivery_count,t?.profile||r.source_profile,t?.mode||'—',t?.status==='PREVIA_CALCULADA'?fmt(t.tariff_reference):'Tarifa pendente',r.financial_review==='CONCILIADO'?'Conciliado':'Revisar resumo comercial']};
    });
    target.innerHTML=table(headers,prepared.map(p=>p.values));
    target.querySelectorAll('tbody tr').forEach((tr,i)=>{
@@ -629,14 +644,18 @@ function sacRouteMatchesInvoice(route,invoice){
     const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status','EM PREPARAÇÃO'));
     const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');
     details.onclick=()=>{const open=tr.classList.toggle('program-expanded');details.textContent=open?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(open));};
-    if(financeOwner){
+    if(r.message_id&&r.date_revision!=null){
+     const makeDateButton=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Definir data';b.onclick=()=>{try{openLondrinaPreparationDate(r);}catch(e){message(e.message,true);}};return b;};
+     const desktop=makeDateButton();desktop.classList.add('prep-date-desktop');tr.children[2].append(document.createElement('br'),desktop);foot.append(makeDateButton());
+    }
+    if(financeOwner&&t?.status==='PREVIA_CALCULADA'){
      const createAction=()=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Negociar frete';b.onclick=async()=>{b.disabled=true;try{await openLondrinaNegotiation(r);}catch(e){message(e.message,true);}finally{b.disabled=false;}};return b;};
      foot.append(createAction());tr.children[10].append(document.createElement('br'),createAction());
     }
     foot.append(details);card.append(head,make('program-mobile-driver',r.route_name||'Rota não informada'),make('program-mobile-meta',[weight(r.summary_weight),r.delivery_count+' entregas','Londrina / PR'].join(' · ')),foot);
     const planText=make('plan-whatsapp-wrap',r.plan_number);programBranchIdentity(card,'LONDRINA');tr.children[0].replaceChildren(planText,card);
    });
-   note.textContent=plans.length+' rota(s) em preparação. Consulta gerencial e rascunho de negociação; sem escala, contabilização ou pagamento. Para esta prévia, o filtro de data utiliza a data de carregamento. Receita estimada pela tabela provisória, não lançada.';
+   note.textContent=plans.length+' rota(s) em preparação. Consulta gerencial e rascunho de negociação; sem escala, contabilização ou pagamento. O filtro utiliza a data da rota definida na preparação; a data original de carregamento é preservada. Tarifas ausentes ou zeradas ficam pendentes; nenhum valor é lançado.';
    box.classList.remove('hidden');
   }catch(e){
    if(generation!==routePreviewGeneration||coreContext!==context)return;
