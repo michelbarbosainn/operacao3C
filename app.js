@@ -2198,22 +2198,23 @@ function cpRender(){
  if(!cpReady||cpBusy)return;
  const root=$('pay-queue-table'),totals=cpTotals;
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
- const q=norm($('cp-search').value),kind=$('cp-kind').value,statusFilter=$('cp-status').value,from=$('cp-from').value,to=$('cp-to').value;
- const filtered=cpData.filter(req=>{const status=cpState(req,totals.get(Number(req.id))||0),date=String(req.expected_on||'').slice(0,10);return (!q||norm(req.driver_name).includes(q)||String(req.id).includes(q))&&(!kind||(kind==='ADVANCE'?req.kind==='ADVANCE':req.kind!=='ADVANCE'))&&(!statusFilter||(statusFilter==='open'?['waiting','partial'].includes(status):status===statusFilter))&&(!from||date&&date>=from)&&(!to||date&&date<=to);});
+ const q=norm($('cp-search').value),kind=$('cp-kind').value,statusFilter=$('cp-status').value,branch=$('cp-branch').value,from=$('cp-from').value,to=$('cp-to').value;
+ const filtered=cpData.filter(req=>{const status=cpState(req,totals.get(Number(req.id))||0),date=String(req.expected_on||'').slice(0,10);return (!branch||req.branch_code===branch)&&(!q||norm(req.driver_name).includes(q)||String(req.id).includes(q))&&(!kind||(kind==='ADVANCE'?req.kind==='ADVANCE':req.kind!=='ADVANCE'))&&(!statusFilter||(statusFilter==='open'?['waiting','partial'].includes(status):status===statusFilter))&&(!from||date&&date>=from)&&(!to||date&&date<=to);});
  const active=filtered.filter(x=>x.status==='PENDING'),paid=x=>totals.get(Number(x.id))||0;
  payKpis($('pay-queue-summary'),[['Solicitações ativas',String(active.length)],['Total pago (filtro)',payFmt(filtered.reduce((n,x)=>n+paid(x),0))],['Saldo pendente (filtro)',payFmt(active.reduce((n,x)=>n+Math.max(0,Number(x.total_amount)-paid(x)),0))]]);
  $('cp-count').textContent=`${filtered.length} de ${cpData.length} solicitações · totais conforme filtros`;
  root.replaceChildren();if(!filtered.length){root.textContent='Nenhuma solicitação para os filtros selecionados.';return;}
- const labels=['Nº','Motorista','Tipo','Previsto','Rotas','Solicitado','Pago','Saldo','Situação'];const value=r=>[Number(r.id),r.driver_name,r.kind==='ADVANCE'?'Adiantamento':'Fechamento',r.expected_on,Number(r.route_count),Number(r.total_amount),paid(r),r.status==='CANCELLED'?null:Math.max(0,Number(r.total_amount)-paid(r)),cpLabels[cpState(r,paid(r))]][cpSort];
+ const branchLabel=r=>({SUMARE:'Sumaré',LONDRINA:'Londrina',MISTA:'Mista (histórico)',SEM_FILIAL:'Sem filial'})[r.branch_code]||'Sem filial';
+ const labels=['Nº','Motorista','Filial','Tipo','Previsto','Rotas','Solicitado','Pago','Saldo','Situação'];const value=r=>[Number(r.id),r.driver_name,branchLabel(r),r.kind==='ADVANCE'?'Adiantamento':'Fechamento',r.expected_on,Number(r.route_count),Number(r.total_amount),paid(r),r.status==='CANCELLED'?null:Math.max(0,Number(r.total_amount)-paid(r)),cpLabels[cpState(r,paid(r))]][cpSort];
  filtered.sort((a,b)=>{const x=value(a),y=value(b);if(x==null)return y==null?0:1;if(y==null)return -1;return (cpAsc?1:-1)*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt-BR',{numeric:true}));});
-  const t=document.createElement('table');t.className='payment-table';t.innerHTML='<thead><tr><th>Nº</th><th>Motorista</th><th>Tipo</th><th>Previsto</th><th>Rotas</th><th>Solicitado</th><th>Pago</th><th>Saldo</th><th>Situação</th><th>Ação</th></tr></thead>';
+  const t=document.createElement('table');t.className='payment-table';t.innerHTML='<thead><tr><th>Nº</th><th>Motorista</th><th>Filial</th><th>Tipo</th><th>Previsto</th><th>Rotas</th><th>Solicitado</th><th>Pago</th><th>Saldo</th><th>Situação</th><th>Ação</th></tr></thead>';
   const body=document.createElement('tbody');
   const eligible=filtered.filter(r=>r.status==='PENDING'&&Number(r.total_amount)-paid(r)>=.01);const allowed=new Set(eligible.map(r=>Number(r.id)));for(const id of cpSelected)if(!allowed.has(id))cpSelected.delete(id);
   for(const req of filtered){
    const paid=totals.get(Number(req.id))||0,balance=Math.max(0,Number(req.total_amount)-paid);
    const status=cpLabels[cpState(req,paid)];
    const tr=document.createElement('tr');
-   for(const v of [req.id,req.driver_name,req.kind==='ADVANCE'?'Adiantamento':'Fechamento',billingBR(req.expected_on),req.route_count,payFmt(req.total_amount),payFmt(paid),req.status==='CANCELLED'?'—':payFmt(balance),status]){const td=document.createElement('td');td.textContent=String(v??'');tr.append(td);}
+   for(const v of [req.id,req.driver_name,branchLabel(req),req.kind==='ADVANCE'?'Adiantamento':'Fechamento',billingBR(req.expected_on),req.route_count,payFmt(req.total_amount),payFmt(paid),req.status==='CANCELLED'?'—':payFmt(balance),status]){const td=document.createElement('td');td.textContent=String(v??'');tr.append(td);}
    const td=document.createElement('td');td.className='pay-row-actions';
    const view=document.createElement('button');view.type='button';view.className='secondary';view.textContent=balance>.001&&req.status==='PENDING'?'Baixar / Histórico':'Histórico';view.onclick=()=>payReceiptOpen(req).catch(e=>$('pay-queue-error').textContent=e.message);td.append(view);
    if(req.status==='PENDING'&&paid<.001){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Cancelar';b.onclick=async()=>{if(!confirm('Cancelar solicitação nº '+req.id+'?'))return;b.disabled=true;try{await rpc('pcd_finance_request_cancel',{p_request_id:Number(req.id)});await payQueueOpen();}catch(e){$('pay-queue-error').textContent=e.message;b.disabled=false;}};td.append(b);}
@@ -2221,11 +2222,11 @@ function cpRender(){
   }
   t.append(body);
  const toolbar=document.createElement('div');toolbar.className='closing-sort-toolbar cp-sort-toolbar';const label=document.createElement('label');label.textContent='Ordenar por';const select=document.createElement('select');labels.forEach((v,i)=>select.add(new Option(v,String(i))));select.value=String(cpSort);select.onchange=()=>{cpSort=Number(select.value);cpAsc=true;cpRender();};label.append(select);const direction=document.createElement('button');direction.type='button';direction.className='secondary';direction.textContent=cpAsc?'Crescente ↑':'Decrescente ↓';direction.onclick=()=>{cpAsc=!cpAsc;cpRender();};toolbar.append(label,direction);
- Array.from(t.tHead.rows[0].cells).slice(0,9).forEach((th,i)=>{const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=labels[i]+(cpSort===i?(cpAsc?' ↑':' ↓'):' ↕');th.setAttribute('aria-sort',cpSort===i?(cpAsc?'ascending':'descending'):'none');b.onclick=()=>{if(cpSort===i)cpAsc=!cpAsc;else{cpSort=i;cpAsc=true;}cpRender();};th.replaceChildren(b);});
+ Array.from(t.tHead.rows[0].cells).slice(0,labels.length).forEach((th,i)=>{const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=labels[i]+(cpSort===i?(cpAsc?' ↑':' ↓'):' ↕');th.setAttribute('aria-sort',cpSort===i?(cpAsc?'ascending':'descending'):'none');b.onclick=()=>{if(cpSort===i)cpAsc=!cpAsc;else{cpSort=i;cpAsc=true;}cpRender();};th.replaceChildren(b);});
  const pickHead=document.createElement('th');const all=document.createElement('input');all.type='checkbox';all.checked=eligible.length>0&&eligible.every(r=>cpSelected.has(Number(r.id)));all.setAttribute('aria-label','Selecionar todas as solicitações abertas');all.onchange=()=>{cpSelected.clear();if(all.checked)eligible.forEach(r=>cpSelected.add(Number(r.id)));cpRender();};pickHead.append(all);t.tHead.rows[0].prepend(pickHead);
  const chosen=eligible.filter(r=>cpSelected.has(Number(r.id)));const sum=chosen.reduce((n,r)=>n+Math.max(0,Number(r.total_amount)-paid(r)),0);
  const batch=document.createElement('button');batch.type='button';batch.textContent='Baixar selecionados ('+chosen.length+') · '+payFmt(sum);batch.disabled=!chosen.length;batch.onclick=async()=>{if(cpBusy)return;const date=prompt('Data efetiva dos pagamentos (AAAA-MM-DD)',today());if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date))return;const method=prompt('Forma de pagamento: PIX, TED, TRANSFERÊNCIA ou OUTRO','PIX');if(!['PIX','TED','TRANSFERÊNCIA','OUTRO'].includes(method))return;if(!confirm('Confirmar que '+chosen.length+' pagamentos já foram efetuados, total '+payFmt(sum)+'? Comprovantes serão anexados depois. Nenhuma transferência bancária será realizada.'))return;cpBusy=true;root.querySelectorAll('button,input,select').forEach(e=>e.disabled=true);let done=0;const errors=[];try{for(const r of chosen){try{const current=await payLoadReceipts(r.id);const actual=current.filter(x=>!x.voided_at).reduce((n,x)=>n+Number(x.amount),0);const amount=Math.round((Number(r.total_amount)-actual)*100)/100;const expected=Math.round((Number(r.total_amount)-paid(r))*100)/100;if(amount!==expected||amount<=0)throw Error('Saldo alterado; confira novamente');await rpc('pcd_finance_payment_record',{p_request_id:Number(r.id),p_amount:amount,p_paid_on:date,p_method:method,p_reference:null,p_receipt_path:null});done++;cpSelected.delete(Number(r.id));}catch(e){errors.push(r.id+': '+e.message);}}}finally{cpBusy=false;await payQueueOpen();$('pay-queue-error').textContent=done+' baixa(s) registrada(s). '+errors.join(' | ');}};
- const exportBtn=document.createElement('button');exportBtn.type='button';exportBtn.className='secondary';exportBtn.textContent='Exportar CSV';exportBtn.onclick=()=>{const quote=v=>'"'+String(v??'').replace(/"/g,'""').replace(/^[=+@-]/,m=>"'"+m)+'"';const lines=[labels,...filtered.map(r=>[r.id,r.driver_name,r.kind,billingBR(r.expected_on),r.route_count,Number(r.total_amount).toFixed(2).replace('.',','),paid(r).toFixed(2).replace('.',','),r.status==='CANCELLED'?'':Math.max(0,Number(r.total_amount)-paid(r)).toFixed(2).replace('.',','),cpLabels[cpState(r,paid(r))]])];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(x=>x.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='contas-a-pagar.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};toolbar.append(batch,exportBtn);root.append(toolbar,t);
+ const exportBtn=document.createElement('button');exportBtn.type='button';exportBtn.className='secondary';exportBtn.textContent='Exportar CSV';exportBtn.onclick=()=>{const quote=v=>'"'+String(v??'').replace(/"/g,'""').replace(/^[=+@-]/,m=>"'"+m)+'"';const lines=[labels,...filtered.map(r=>[r.id,r.driver_name,branchLabel(r),r.kind,billingBR(r.expected_on),r.route_count,Number(r.total_amount).toFixed(2).replace('.',','),paid(r).toFixed(2).replace('.',','),r.status==='CANCELLED'?'':Math.max(0,Number(r.total_amount)-paid(r)).toFixed(2).replace('.',','),cpLabels[cpState(r,paid(r))]])];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(x=>x.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='contas-a-pagar.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};toolbar.append(batch,exportBtn);root.append(toolbar,t);
 }
 async function payQueueOpen(){
  requireFinanceOwner();const queue=$('pay-queue-modal');const standalone=tab==='accounts-payable';queue.classList.toggle('cp-standalone',standalone);if(standalone)$('panel-accounts-payable').append(queue);else $('main').append(queue);queue.classList.remove('hidden');$('pay-queue-error').textContent='';
@@ -2233,8 +2234,8 @@ async function payQueueOpen(){
  try{const [data,payments]=await Promise.all([rpc('pcd_finance_request_list'),rpc('pcd_finance_payment_totals')]);if(generation!==cpGeneration)return;cpData=data||[];cpTotals=new Map((payments||[]).map(x=>[Number(x.request_id),Number(x.paid_amount)]));cpReady=true;cpRender();}
  catch(e){if(generation!==cpGeneration)return;root.textContent='';$('pay-queue-error').textContent=e.message;}
 }
-for(const id of ['cp-search','cp-kind','cp-status','cp-from','cp-to'])$(id).addEventListener(id==='cp-search'?'input':'change',cpRender);
-$('cp-clear').onclick=()=>{for(const id of ['cp-search','cp-kind','cp-status','cp-from','cp-to'])$(id).value='';cpRender();};
+for(const id of ['cp-search','cp-branch','cp-kind','cp-status','cp-from','cp-to'])$(id).addEventListener(id==='cp-search'?'input':'change',cpRender);
+$('cp-clear').onclick=()=>{for(const id of ['cp-search','cp-branch','cp-kind','cp-status','cp-from','cp-to'])$(id).value='';cpRender();};
 $('cp-refresh').onclick=payQueueOpen;
 $('pay-queue-open').onclick=payQueueOpen;
 $('pay-queue-close').onclick=()=>{$('pay-queue-modal').classList.add('hidden');if(tab==='accounts-payable'){showTab('billing');return;}loadBilling().catch(e=>message('Falha ao atualizar faturamento: '+e.message,true));};
@@ -2299,11 +2300,11 @@ async function buildBillingSnapshot(){requireFinanceOwner();
    const weight=Number(r.gross_weight||0),deliveries=Number(r.delivery_count||0),goods=invoiceValues.get(plan)?.sum??null;
    const groupedSecondary=terms.group_secondary===true;
    const freight=terms.freight==null?null:Number(terms.freight),toll=terms.toll==null?null:Number(terms.toll),comp=terms.complement==null?null:Number(terms.complement),total=terms.payable==null?null:Number(terms.payable),advance=total==null?null:Math.round(((freight+comp)*.5+toll)*100)/100;
-   const routeStatus=routeDisplayStatus(r),revenue=null,margin=null;
+   const routeStatus=routeDisplayStatus(r),revenue=null,margin=null,revenuePreview=tariff?.status==='PREVIA_CALCULADA'&&tariff.tariff_reference!=null?Number(tariff.tariff_reference):null;
    result.push([plan,billingBR(dateKey),cityList.length,r.city||'—',tariff?.band??'—',billingKg(weight),billingMoney(goods),deliveries,r.driver_name||'—',r.plate||'—',embarkedProfile||'Não identificado',groupedSecondary?'Vinculado a '+terms.owner_plan:freight==null?'Negociar':billingMoney(freight),groupedSecondary?'Incluído no principal':toll==null?'Cadastrar pedágio':billingMoney(toll),billingMoney(comp),billingMoney(advance),billingMoney(0),billingMoney(total),tariff?.tariff_reference!=null?'Prévia '+billingMoney(tariff.tariff_reference):'Tarifa pendente','Pendente','Pendente','Pendente','—','—','—','—','Pendente','Pendente']);
    metadata.push({id,plan,branch:'LONDRINA',route:r,groupId:terms.group_id,groupedSecondary,ownerPlan:terms.owner_plan,freight,toll,city:r.city,details:cityList.map(city=>({city,band:null,distance:null})),revenue:null});
    filterFacts.push({driver:String(r.driver_name||''),year:Number(String(dateKey).slice(0,4)),month:Number(String(dateKey).slice(5,7)),day:Number(String(dateKey).slice(8,10)),profile:prof,margin,branch:'LONDRINA'});
-   summaryRows.push({id,plan,branch:'LONDRINA',groupId:terms.group_id,groupedSecondary,ownerPlan:terms.owner_plan,routeStatus,city:r.city||'',routeId:r.id,date:dateKey,driver:String(r.driver_name||''),plate:String(r.plate||''),cpf:null,cityCount:cityList.length,weight,operationalWeight:r.gross_weight==null?null:weight,referenceKm:null,deliveries,goods,freight,toll,comp,advance,total,revenue,icms:null,otherTaxes:null,totalTaxes:null,aver:null,adminCost:null,operatingCost:null,cteCost:null,margin});continue;
+   summaryRows.push({id,plan,branch:'LONDRINA',groupId:terms.group_id,groupedSecondary,ownerPlan:terms.owner_plan,routeStatus,city:r.city||'',routeId:r.id,date:dateKey,driver:String(r.driver_name||''),plate:String(r.plate||''),cpf:null,cityCount:cityList.length,weight,operationalWeight:r.gross_weight==null?null:weight,referenceKm:null,deliveries,goods,freight,toll,comp,advance,total,revenue,revenuePreview,icms:null,otherTaxes:null,totalTaxes:null,aver:null,adminCost:null,operatingCost:null,cteCost:null,margin});continue;
   }
   const matched=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+contractedProfile)||[]).map(x=>({...x,routeCity:city})));
   const payRates=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+prof)||[]).map(x=>({...x,routeCity:city}))); 
@@ -2466,7 +2467,11 @@ function billingPaymentFooter(rows,start){
 // V13.61 — Painel gerencial: reutiliza a consolidação financeira já validada pelo faturamento.
 // Os indicadores são estimativas, não comprovantes de recebimento ou entregas concluídas.
 let managementBillingCache=null;
-const managementMoney=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const managementMoney=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const managementKnown=(rows,key)=>{const known=rows.filter(r=>r[key]!=null&&Number.isFinite(Number(r[key])));return known.length?known.reduce((n,r)=>n+Number(r[key]),0):null;};
+const managementComplete=rows=>rows.filter(r=>[r.revenue,r.icms,r.total,r.margin].every(v=>v!=null&&Number.isFinite(Number(v))));
+function managementDailyTotals(rows,numeric){const complete=managementComplete(rows),g={count:rows.length,pending:rows.length-complete.length};for(const k of numeric)g[k]=managementKnown(k==='margin'?complete:rows,k);const comparisonRevenue=managementKnown(complete,'revenue');g.pct=comparisonRevenue&&g.margin!=null?100*g.margin/comparisonRevenue:null;return g;}
+function managementScope(rows){const complete=managementComplete(rows),revenue=managementKnown(complete,'revenue'),icms=managementKnown(complete,'icms'),cost=managementKnown(rows,'total'),margin=managementKnown(complete,'margin'),preview=managementKnown(rows.filter(r=>r.branch==='LONDRINA'),'revenuePreview');return {complete,revenue,icms,cost,margin,preview,net:revenue==null||icms==null?null:revenue-icms};}
 const managementPct=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
 async function loadManagement(){
  requireFinanceOwner();
@@ -2561,7 +2566,7 @@ function renderDailyMobile(panel,days,total,fields,fmt,expanded,rerender){
 function renderDailyProfitability(rows){
  const fields=[['date','Data'],['count','Rotas'],['revenue','Receita bruta'],['margin','Margem R$'],['pct','Margem %'],['deliveries','Entregas'],['weight','Peso (kg)'],['freight','Frete a pagar'],['toll','Pedágios'],['comp','Adicionais'],['total','Total a pagar'],['operatingCost','Desp. operacionais'],['adminCost','Desp. administrativas'],['icms','ICMS'],['aver','Averbação'],['cteCost','Emissão CT-e'],['goods','Valor mercadoria'],['pending','Pendências']];
  const numeric=fields.slice(1).map(x=>x[0]).filter(k=>!['count','pct','pending'].includes(k));
- const aggregate=arr=>{const g={count:arr.length,pending:arr.filter(r=>['toll','freight','revenue','totalTaxes','aver','adminCost','operatingCost','cteCost'].some(k=>r[k]==null)).length};for(const k of numeric)g[k]=arr.reduce((n,r)=>n+(Number(r[k])||0),0);g.pct=g.revenue?100*g.margin/g.revenue:null;return g;};
+ const aggregate=arr=>managementDailyTotals(arr,numeric);
  const groups=new Map();for(const r of rows){const d=String(r.date||'').slice(0,10);if(!groups.has(d))groups.set(d,[]);groups.get(d).push(r);}
  const days=[...groups].map(([date,arr])=>({date,...aggregate(arr)}));
  days.sort((a,b)=>{const x=a[dailySort],y=b[dailySort];if(x==null)return y==null?0:1;if(y==null)return -1;return (dailyAsc?1:-1)*(typeof x==='number'?x-y:String(x).localeCompare(String(y)));});
@@ -2569,7 +2574,7 @@ function renderDailyProfitability(rows){
  panel.style.cssText='margin:16px 0;padding:12px;border:1px solid #dbe5ee;border-radius:10px;background:white';
  const expanded=new Set([...panel.querySelectorAll('.daily-mobile details[open]')].map(n=>n.dataset.dailyKey));
  panel.replaceChildren();const title=document.createElement('h3');title.textContent='Rentabilidade diária · Data da rota';panel.append(title);
- const note=document.createElement('p');note.className='muted';note.textContent='Margem sobre receita bruta · mesmos critérios do faturamento · pendências indicam totais parciais · valores estimados.';panel.append(note);
+ const note=document.createElement('p');note.className='muted';note.textContent='Custos negociados incluem rotas com receita pendente. Margem e percentual usam apenas rotas com cálculo completo; — indica valor indisponível.';panel.append(note);
  const fmt=(k,v)=>k==='date'?(v?String(v).split('-').reverse().join('/'):'Sem data'):v==null?'—':k==='pct'?managementPct(v):['count','deliveries','weight','pending'].includes(k)?Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2}):managementMoney(v);
  const wrap=document.createElement('div');wrap.className='daily-desktop';wrap.style.cssText='overflow:auto;max-height:65vh';const t=document.createElement('table');t.style.cssText='min-width:1900px;width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;font-size:12px';
  const head=t.createTHead().insertRow();fields.forEach(([k,label],i)=>{const th=document.createElement('th');th.style.cssText='position:sticky;top:0;background:#e8f1f7;z-index:2;padding:8px';const b=document.createElement('button');b.type='button';b.className='closing-sort-header';b.textContent=label+(dailySort===k?(dailyAsc?' ↑':' ↓'):' ↕');b.onclick=()=>{dailyAsc=dailySort===k?!dailyAsc:k!=='date';dailySort=k;renderDailyProfitability(rows);};th.append(b);head.append(th);});
@@ -2587,16 +2592,15 @@ function renderManagement(){
  const branch=$('management-branch').value;
  const rows=data.filter(r=>(!branch||(r.branch||'SUMARE')===branch)&&(!from||r.date>=from)&&(!to||r.date<=to)&&(!driver||r.driver===driver)&&(!profile||r.profile===profile)&&(!city||r.city===city));
  renderDailyProfitability(rows);
- const complete=rows.filter(r=>[r.revenue,r.icms,r.total,r.margin].every(v=>v!=null&&Number.isFinite(Number(v))));
+ const {complete,revenue,cost,margin,net,preview}=managementScope(rows);
  const incomplete=rows.length-complete.length;
- const sum=(key,arr=complete)=>arr.reduce((n,r)=>n+Number(r[key]||0),0);
- const revenue=sum('revenue'),icms=sum('icms'),cost=sum('total'),margin=sum('margin');
- const net=revenue-icms,neg=complete.filter(r=>r.margin<0);
+ const neg=complete.filter(r=>r.margin<0);
  const kpis=[rows.length,managementMoney(revenue),managementMoney(net),managementMoney(cost),managementMoney(margin),neg.length];
  topKpiUpdate('management',kpis);
- const cards=[['Rotas no período',rows.length.toLocaleString('pt-BR')],['Receita bruta',managementMoney(revenue)],['Receita após ICMS',managementMoney(net)],['Frete + pedágio + adicional',managementMoney(cost)],['Margem estimada',managementMoney(margin)],['Margem sobre receita líquida',net?managementPct(margin/net*100):'—'],['Rotas com margem negativa',neg.length.toLocaleString('pt-BR')],['Rotas sem cálculo completo',incomplete.toLocaleString('pt-BR')]];
+ const cards=[['Rotas no período',rows.length.toLocaleString('pt-BR')],['Receita bruta',managementMoney(revenue)],['Receita após ICMS',managementMoney(net)],['Frete + pedágio + adicional (conhecidos)',managementMoney(cost)],['Margem estimada',managementMoney(margin)],['Margem sobre receita líquida',net&&margin!=null?managementPct(margin/net*100):'—'],['Rotas com margem negativa',neg.length.toLocaleString('pt-BR')],['Rotas sem cálculo completo',incomplete.toLocaleString('pt-BR')]];
+ if(rows.some(r=>r.branch==='LONDRINA'))cards.push(['Receita em prévia · Londrina (não contabilizada)',managementMoney(preview)]);
  $('management-cards').innerHTML=cards.map(([label,value])=>`<div class="management-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('');
- $('management-info').textContent=`${rows.length} rota(s) no filtro · ${complete.length} com cálculo financeiro completo · ${incomplete} pendente(s). Indicadores financeiros consideram apenas cálculos completos; valores estimados, não recebimentos.`;
+ $('management-info').textContent=`${rows.length} rota(s) no filtro · ${complete.length} com cálculo financeiro completo · ${incomplete} pendente(s). Custos conhecidos são somados mesmo com receita pendente; receita líquida e margem consideram somente cálculos completos. A prévia de Londrina não é contabilizada.`;
  const metric=$('management-rank-metric').value;
  const minRoutes=Math.max(1,Math.min(1000,Number($('management-min-routes').value)||1));
  const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/\s+/g,' ');
@@ -2619,8 +2623,8 @@ function renderManagement(){
  ranking('management-rank-cities-worst',r=>r.city&&r.city!=='—'?r.city:'',10,true);
  ranking('management-rank-profiles',r=>r.profile||'Perfil não identificado');
  let unmatched=0;
- ranking('management-rank-meso',r=>{const k=norm(r.city);if(!k||k==='—')return '';const found=managementMesoMap.get(k);if(!found)unmatched++;return found||'';});
- $('management-meso-info').textContent=`Mesorregiões IBGE: ${managementMesoMap.size} municípios mapeados pela base oficial · ${unmatched} rota(s) sem correspondência (não atribuídas). A operação 3 Corações desta tela é de SP; confira a UF do arquivo.`;
+ ranking('management-rank-meso',r=>{if(r.branch==='LONDRINA')return '';const k=norm(r.city);if(!k||k==='—')return '';const found=managementMesoMap.get(k);if(!found)unmatched++;return found||'';});
+ $('management-meso-info').textContent=`Mesorregiões IBGE: ${managementMesoMap.size} municípios mapeados pela base oficial · ${unmatched} rota(s) sem correspondência (não atribuídas). A classificação atual cobre somente municípios de SP; Londrina permanece sem classificação regional nesta visão.`;
  ranking('management-rank-combinations',r=>r.city&&r.city!=='—'?(r.profile||'Sem perfil')+' × '+r.city:'',20);
 
 }

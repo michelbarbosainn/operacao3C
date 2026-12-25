@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const start=source.indexOf('const managementMoney='),end=source.indexOf('async function loadManagement',start);
+assert.ok(start>=0&&end>start,'Dashboard calculation helpers not found');
+const api=vm.runInNewContext(source.slice(start,end)+'\n({managementScope,managementDailyTotals,managementMoney})');
+const unresolved=[{branch:'LONDRINA',total:125,revenue:null,icms:null,margin:null,revenuePreview:230},{branch:'LONDRINA',total:190,revenue:null,icms:null,margin:null,revenuePreview:null},{branch:'LONDRINA',total:null,revenue:null,icms:null,margin:null,revenuePreview:null,groupedSecondary:true}];
+const a=api.managementScope(unresolved);
+assert.equal(a.cost,315);assert.equal(a.revenue,null);assert.equal(a.margin,null);assert.equal(a.preview,230);assert.equal(a.complete.length,0);
+const b=api.managementDailyTotals(unresolved,['revenue','margin','total']);
+assert.equal(b.total,315);assert.equal(b.revenue,null);assert.equal(b.pct,null);assert.equal(b.pending,3);
+const complete={branch:'SUMARE',total:80,revenue:100,icms:10,margin:10};
+const c=api.managementScope([complete,...unresolved]);
+assert.equal(c.cost,395);assert.equal(c.revenue,100);assert.equal(c.margin,10);assert.equal(c.net,90);assert.equal(c.complete.length,1);
+const d=api.managementDailyTotals([complete,...unresolved],['revenue','margin','total']);
+assert.equal(d.total,395);assert.equal(d.pct,10);assert.equal(d.pending,3);assert.equal(api.managementMoney(null),'—');
+console.log('Multifilial dashboard regression OK');
