@@ -545,29 +545,31 @@ function sacRouteMatchesInvoice(route,invoice){
 
  async function openLondrinaNegotiation(route){
   if(!financeOwner||!['ADMIN','GESTAO'].includes(coreContext?.role))throw Error('Acesso financeiro restrito');
-  const args={p_plan:String(route.plan_number),p_loading_date:String(route.loading_date).slice(0,10)};
+  const args={p_plan:String(route.plan_number),p_loading_date:String(route.loading_date||route.loading_on).slice(0,10)};
   const ctx=coreContext;
   const data=await rpc('pcd_core_londrina_negotiation',args);
   if(coreContext!==ctx||!financeOwner||data?.financial_posting!==false)return;
+  const operational=data.operational===true;
   const fmt=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const value=v=>v==null?'':String(v);
   const cities=data.cities||[];
-  const html='<p class="note">Rascunho gerencial: não autoriza frete, adiantamento, pagamento nem contabilização. A receita é provisória. A contribuição considera apenas os três custos diretos abaixo; não inclui impostos nem despesas administrativas.</p>'+
+  const html='<p class="note">'+(operational?'Negociação operacional: o frete agregado, adicional e pedágio salvo compõem o custo a pagar após a escala. A receita é apenas preliminar; ICMS e margem fiscal ficam pendentes. Não é um pagamento automático.':'Rascunho gerencial: não autoriza frete, adiantamento, pagamento nem contabilização. A receita é provisória.')+' A contribuição considera apenas custos diretos, sem tributos e despesas administrativas.</p>'+
    '<div class="filters"><div><label>Receita preliminar</label><strong>'+esc(fmt(data.revenue))+'</strong></div><div><label for="neg-freight">Frete agregado (R$)</label><input id="neg-freight" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.freight))+'"></div><div><label for="neg-extra">Adicionais (R$)</label><input id="neg-extra" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.complement))+'"></div></div>'+
    '<label for="neg-reason">Justificativa dos adicionais</label><input id="neg-reason" maxlength="500" value="'+esc(data.reason||'')+'">'+
    '<label for="neg-city">Município de referência do pedágio (destinos do plano)</label><select id="neg-city"><option value="">Selecionar município</option>'+cities.map(c=>'<option value="'+esc(c.ibge)+'"'+(c.ibge===data.toll_ibge?' selected':'')+'>'+esc(c.city)+'</option>').join('')+'</select>'+
    '<p id="neg-toll" role="status"></p><div id="neg-register" class="hidden"><label for="neg-toll-amount">Cadastrar pedágio no catálogo Londrina (R$)</label><div class="row"><input id="neg-toll-amount" type="number" min="0" max="100000" step="0.01" inputmode="decimal"><button class="secondary" type="button" id="neg-toll-save">Cadastrar</button></div></div>'+
    '<label for="neg-target">Margem direta desejada (%) · simulação opcional</label><input id="neg-target" type="number" min="0" max="100" step="0.1" placeholder="Ex.: 20">'+
    '<div id="neg-result" class="note" role="status"></div>';
-  modal('Negociação de frete · Londrina','Plano '+route.plan_number+' · '+brDate(route.loading_date),html,async()=>{
+  modal('Negociação de frete · Londrina','Plano '+route.plan_number+' · '+brDate(route.route_date||route.loading_date||route.loading_on),html,async()=>{
    if(coreContext!==ctx||!financeOwner)throw Error('Sessão alterada');
    const f=readMoney('neg-freight'),a=readMoney('neg-extra');
    if(f===null||a===null)throw Error('Informe o frete e os adicionais; informe zero quando não houver adicional.');
    if(a>0&&!$('neg-reason').value.trim())throw Error('Justifique os adicionais.');
    const saved=await rpc('pcd_core_londrina_negotiation',{...args,p_save:true,p_expected_revision:data.revision,p_freight:f,p_complement:a,p_reason:$('neg-reason').value,p_toll_ibge:$('neg-city').value||null});
-   if(!saved||saved.financial_posting!==false)throw Error('Resposta inesperada ao salvar rascunho');
+   if(!saved||saved.financial_posting!==false)throw Error('Resposta inesperada ao salvar negociação');
+   billingSnapshot=null;
   });
-  $('modal-save').textContent='Salvar rascunho';
+  $('modal-save').textContent=operational?'Salvar negociação':'Salvar rascunho';
   function readMoney(id){const el=$(id);if(!el||el.value.trim()==='')return null;const n=Number(el.value);return Number.isFinite(n)&&el.validity.valid&&n>=0?n:null;}
   function selectedCity(){return cities.find(c=>c.ibge===$('neg-city').value);}
   function redraw(){
@@ -588,7 +590,7 @@ function sacRouteMatchesInvoice(route,invoice){
    button.disabled=true;
    try{
     await rpc('pcd_core_register_toll',{p_branch:'LONDRINA',p_city:c.city,p_ibge:c.ibge,p_amount:amount});
-    c.toll=amount;redraw();message('Pedágio cadastrado em Londrina. O rascunho ainda precisa ser salvo.');
+    c.toll=amount;redraw();message('Pedágio cadastrado em Londrina. A negociação ainda precisa ser salva.');
    }catch(e){message(e.message,true);}finally{button.disabled=false;}
   };
   redraw();
@@ -620,8 +622,8 @@ function sacRouteMatchesInvoice(route,invoice){
   const q=norm($('route-search').value),date=$('route-date').value,profile=norm($('route-profile').value);
   try{
    const review=await rpc('pcd_core_verified_import_review',{p_branch:'LONDRINA'});
-   if(generation!==routePreviewGeneration||coreContext!==context||review?.operational_enabled||review?.review_only!==true)return;
-   const plans=(review.rows||[]).filter(r=>r.source_kind==='PROGRAMMING'&&(!q||norm(r.plan_number+' '+r.route_name).includes(q))&&(!date||String(r.route_date||r.loading_date||'').slice(0,10)===date)&&(!profile||norm(r.source_profile)===profile||profile==='34'&&norm(r.source_profile).startsWith('34')));
+   if(generation!==routePreviewGeneration||coreContext!==context||review?.review_only!==true)return;
+   const plans=(review.rows||[]).filter(r=>!r.promoted&&r.source_kind==='PROGRAMMING'&&(!q||norm(r.plan_number+' '+r.route_name).includes(q))&&(!date||String(r.route_date||r.loading_date||'').slice(0,10)===date)&&(!profile||norm(r.source_profile)===profile||profile==='34'&&norm(r.source_profile).startsWith('34')));
    if(!plans.length)return;
    let tariffs=[];
    try{const result=await rpc('pcd_core_londrina_tariff_preview');if(result?.financial_posting===false)tariffs=result.rows||[];}catch(e){console.warn('Prévia tarifária indisponível:',e.message);}
@@ -648,9 +650,12 @@ function sacRouteMatchesInvoice(route,invoice){
      const makeDateButton=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Definir data';b.onclick=()=>{try{openLondrinaPreparationDate(r);}catch(e){message(e.message,true);}};return b;};
      const desktop=makeDateButton();desktop.classList.add('prep-date-desktop');tr.children[2].append(document.createElement('br'),desktop);foot.append(makeDateButton());
     }
-    if(financeOwner&&t?.status==='PREVIA_CALCULADA'){
+    if(financeOwner){
      const createAction=()=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Negociar frete';b.onclick=async()=>{b.disabled=true;try{await openLondrinaNegotiation(r);}catch(e){message(e.message,true);}finally{b.disabled=false;}};return b;};
      foot.append(createAction());tr.children[10].append(document.createElement('br'),createAction());
+    }
+    if(review.operational_enabled&&coreContext?.role==='ADMIN'){
+     const approve=()=>{const b=document.createElement('button');b.type='button';b.textContent='Liberar para programação';b.onclick=async()=>{if(!confirm('Liberar o plano '+r.plan_number+' para '+brDate(r.route_date||r.loading_date)+'? '+(r.financial_review==='CONCILIADO'?'Notas verificadas.':'A diferença comercial permanece para revisão.')))return;b.disabled=true;try{await rpc('pcd_core_promote_londrina_verified',{p_message_id:r.message_id,p_plan:String(r.plan_number),p_route_date:String(r.route_date||r.loading_date)});billingSnapshot=null;await loadRoutes('routes');message('Plano liberado para escala e SAC.');}catch(e){message(e.message,true);}finally{b.disabled=false;}};return b;};foot.append(approve());tr.children[10].append(document.createElement('br'),approve());
     }
     foot.append(details);card.append(head,make('program-mobile-driver',r.route_name||'Rota não informada'),make('program-mobile-meta',[weight(r.summary_weight),r.delivery_count+' entregas','Londrina / PR'].join(' · ')),foot);
     const planText=make('plan-whatsapp-wrap',r.plan_number);programBranchIdentity(card,'LONDRINA');tr.children[0].replaceChildren(planText,card);
@@ -843,7 +848,7 @@ async function loadRoutes(which){
    const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status',status));
    const action=document.createElement('button');action.type='button';action.textContent='Editar escala';action.disabled=edit.disabled;action.onclick=()=>{tr.classList.add('program-expanded');edit.click();};
    const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('program-expanded');details.textContent=expanded?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(expanded));};
-   foot.append(action,details);card.append(head,name,meta,foot);programBranchIdentity(card,r.branch_code);tr.children[0].append(card);
+   foot.append(action,details);if(r.branch_code==='LONDRINA'&&financeOwner&&r.parent_route_id==null){const negotiate=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Negociar frete';b.onclick=()=>openLondrinaNegotiation(r).catch(e=>message(e.message,true));return b;};foot.append(negotiate());driverCell.append(document.createElement('br'),negotiate());}card.append(head,name,meta,foot);programBranchIdentity(card,r.branch_code);tr.children[0].append(card);
 
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];
@@ -1034,7 +1039,7 @@ $('gm-import-file').onchange=async e=>{
 $('sac-invoice')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('sac-filter').click();}});
 for(const which of ['routes','sac']){const prefix=which==='sac'?'sac':'route';$(prefix+'-filter').onclick=()=>{pages[which]=0;loadRoutes(which).catch(e=>message(e.message,true));};$(prefix+'-prev').onclick=()=>{pages[which]--;loadRoutes(which).catch(e=>message(e.message,true));};$(prefix+'-next').onclick=()=>{pages[which]++;loadRoutes(which).catch(e=>message(e.message,true));};$('refresh-'+which).onclick=()=>loadRoutes(which).catch(e=>message(e.message,true));}
 function modal(title,summary,body,fn){$('modal-save').classList.remove('hidden');$('modal-save').textContent='Salvar';$('modal-save').disabled=false;$('modal-title').textContent=title;$('modal-summary').textContent=summary;$('modal-body').innerHTML=body;modalSave=fn;$('modalbg').classList.remove('hidden');}
-$('modal-close').onclick=()=>{$('modalbg').classList.add('hidden');};$('modal-save').onclick=async()=>{try{$('modal-save').disabled=true;await modalSave();$('modalbg').classList.add('hidden');await refreshMetrics();if(tab==='recipients')await loadRecipients();else await loadRoutes(tab==='sac'?'sac':'routes');message('Alteração salva com sucesso.');}catch(e){message(e.message,true);}finally{$('modal-save').disabled=false;}};
+$('modal-close').onclick=()=>{$('modalbg').classList.add('hidden');};$('modal-save').onclick=async()=>{try{$('modal-save').disabled=true;await modalSave();$('modalbg').classList.add('hidden');await refreshMetrics();if(tab==='recipients')await loadRecipients();else if(tab==='billing')await loadBilling();else await loadRoutes(tab==='sac'?'sac':'routes');message('Alteração salva com sucesso.');}catch(e){message(e.message,true);}finally{$('modal-save').disabled=false;}};
 const PROFILE_ORDER=['FIORINO','VAN','VUC','MEDIO'];
 function brDate(s){if(!s)return '—';const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(s);}
 function isoDateBR(s){const m=String(s||'').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)throw Error('Informe a data em DD/MM/AAAA');const iso=`${m[3]}-${m[2]}-${m[1]}`;const d=new Date(iso+'T12:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==iso)throw Error('Data inválida');return iso;}
@@ -1333,6 +1338,7 @@ async function openPlanInvoices(r){
      const {error:uploadError}=await db.storage.from('pcd-occurrences').upload(path,f,{contentType:f.type,upsert:false});if(uploadError)throw uploadError;
      ids.push(await rpc('pcd_v92_add_attachment',{p_occurrence_id:createdId,p_path:path,p_name:f.name,p_mime:f.type,p_size:f.size}));
     }
+    if(created.branch_code==='LONDRINA'){message('Ocorrência registrada no SAC de Londrina. Envio externo aguardando destinatários da filial.');await openPlanInvoices(r);return;}
     createButton.textContent='Solicitando envio...';
     const queued=await rpc('pcd_v92_queue_email',{p_occurrence_id:createdId,p_kind:'INICIAL',p_note:'',p_attachment_ids:ids.map(Number)});
     const {data,error}=await db.functions.invoke('pcd-occurrence-send',{body:{queue_id:queued.id}});
@@ -1385,6 +1391,7 @@ async function copyManagedOccurrence(occId, route, fallback){
 async function manageOccurrence(occId,route){
  try{
   const [history,files]=await Promise.all([rpc('pcd_v92_history',{p_occurrence_id:occId}),rpc('pcd_v92_attachments_for_occurrence',{p_occurrence_id:occId})]);
+  const isLondrina=history.branch_code==='LONDRINA'||route.branch_code==='LONDRINA';
   const hasInitial=(history.emails||[]).some(x=>x.kind==='INICIAL');
   const initialSent=(history.emails||[]).some(x=>x.kind==='INICIAL'&&x.status==='ENVIADO');
   const pendingInitial=(history.emails||[]).find(x=>x.kind==='INICIAL'&&['PENDENTE','ERRO'].includes(x.status));
@@ -1400,6 +1407,7 @@ async function manageOccurrence(occId,route){
   <h3>Encerramento</h3><label>Resultado final</label><select id="occ-close-result"><option value="">Selecione...</option><option>ENTREGUE</option><option>ENTREGUE PARCIAL</option><option>DEVOLUÇÃO TOTAL</option><option>REENTREGA</option><option>DEVOLUÇÃO PARCIAL</option></select><label>Senha de autorização 3 Corações</label><input id="occ-close-code" placeholder="Obrigatória para parcial ou devolução"><label>Observação de encerramento</label><textarea id="occ-close-note" rows="2"></textarea><button id="occ-close-btn" class="small" ${history.status==='ENCERRADA'?'disabled':''}>Encerrar ocorrência</button>${history.closing_result?`<p class="note">Encerrada: ${esc(history.closing_result)}</p>`:''}<div class="occ-modal-footer"><button type="button" class="secondary" id="occ-footer-close">Fechar</button></div></div>`;
   modal('Gestão da ocorrência',`OC-${String(occId).padStart(6,'0')} · Plano ${route.plan_number}`,html,async()=>{});
   $('modal-save').classList.add('hidden');
+  if(isLondrina){$('occ-send-v92').disabled=true;$('occ-send-v92').textContent='Envio externo pendente de configuração';}
   const copyBtn=sacWaButton('Copiar esta ocorrência para WhatsApp',()=>copyManagedOccurrence(occId,route));
   copyBtn.classList.add('sac-wa-manage');
   copyBtn.textContent='◉ Copiar para WhatsApp';
@@ -1723,6 +1731,7 @@ async function openProgrammingCities(r){
  $('billing-cities-plan').textContent='Plano '+plan+' · Consultando cidades...';
  body.replaceChildren();summary.textContent='Consultando notas fiscais e faixas contratuais...';
  try{
+  if(r.branch_code==='LONDRINA'){const j=await rpc('pcd_core_londrina_route_cities',{p_plan:plan});billingCityDetails(plan,j.cities||[]);summary.textContent='Londrina · '+j.mode+' · Faixas do Paraná; quilometragem não cadastrada.';return;}
   const notes=await billingInvoices([plan]);
   const noteCities=[...new Set(notes.map(n=>billingNorm(n.city)).filter(Boolean))];
   const routeCity=billingNorm(r.city);
@@ -1888,7 +1897,7 @@ function billingSummaryRender(rows){
  const fmt=(key,type)=>{
   if(key==='count')return rows.length.toLocaleString('pt-BR');
   if(key==='marginPct'){const rev=sum('revenue');return rev?((sum('margin')/rev)*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%':'—';}
-  const value=sum(key);return type==='money'?money(value):type==='kg'?value.toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg':value.toLocaleString('pt-BR',{maximumFractionDigits:0});
+  const value=sum(key);if(type==='money'&&rows.length&&rows.every(r=>r[key]==null))return '—';return type==='money'?money(value):type==='kg'?value.toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg':value.toLocaleString('pt-BR',{maximumFractionDigits:0});
  };
  root.textContent='';
  for(const [label,key,type] of fields){
@@ -2245,6 +2254,9 @@ async function buildBillingSnapshot(){requireFinanceOwner();
  for(const x of tollRates){const k=billingCityKey(x.city);if(!tollIndex.has(k))tollIndex.set(k,[]);tollIndex.get(k).push(x);}
  const supplier='';if(supplier){const {data:ee,error}=await db.from('pcd_billing_supplier_rates').select('supplier_name,vehicle_profile,band,amount,effective_from,effective_until').eq('supplier_name',supplier).limit(500);if(error)throw error;exceptions.push(...(ee||[]));}
  $('billing-rates-status').textContent=cityRates.length?'Disponível':'Sem correspondência';$('billing-tolls-status').textContent=tollRates.length?'Disponível':'Sem correspondência';
+ const londrinaRows=data.some(r=>r.branch_code==='LONDRINA')?await rpc('pcd_core_londrina_finance_list'):[];
+ const londrinaTerms=new Map((londrinaRows||[]).map(x=>[String(x.route_id),x]));
+ let londrinaTariffs=[];if(londrinaRows.length){try{londrinaTariffs=(await rpc('pcd_core_londrina_tariff_preview')).rows||[];}catch(e){console.warn('Prévia de Londrina indisponível',e.message);}}
  const grouped=new Map();for(const r of data){const key=r.parent_route_id!=null?'CONTINUIDADE|'+String(r.id):String(r.plan_number)+'|'+String(r.route_date||r.loading_on||'')+'|'+String(r.vehicle_profile||'');if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
  const result=[],metadata=[],summaryRows=[],filterFacts=[];for(const group of grouped.values()){
   const r=group[0],plan=String(r.plan_number),noteCities=[...(invoiceCities.get(plan)||[])],cityList=noteCities.length?noteCities:[...new Set(group.map(x=>billingNorm(x.city)).filter(Boolean))];
@@ -2252,6 +2264,16 @@ async function buildBillingSnapshot(){requireFinanceOwner();
   const driver=driversByPlate.get(billingNorm(r.plate).replace(/[^A-Z0-9]/g,''))||driversByName.get(billingNorm(r.driver_name));
   const embarkedProfile=driver?.profile?billingNorm(driver.profile):null;
   const prof=embarkedProfile||contractedProfile;
+  if(r.branch_code==='LONDRINA'){
+   const id=String(r.id),dateKey=r.route_date||r.loading_on||'',terms=londrinaTerms.get(id)||{},tariff=londrinaTariffs.find(t=>String(t.plan_number)===plan&&String(t.loading_date)===String(r.loading_on));
+   const weight=Number(r.gross_weight||0),deliveries=Number(r.delivery_count||0),goods=invoiceValues.get(plan)?.sum??null;
+   const freight=terms.freight==null?null:Number(terms.freight),toll=terms.toll==null?null:Number(terms.toll),comp=terms.complement==null?null:Number(terms.complement),total=terms.payable==null?null:Number(terms.payable),advance=total==null?null:Math.round(((freight+comp)*.5+toll)*100)/100;
+   const routeStatus=routeDisplayStatus(r),revenue=null,margin=null;
+   result.push([plan,billingBR(dateKey),cityList.length,r.city||'—',tariff?.band??'—',billingKg(weight),billingMoney(goods),deliveries,r.driver_name||'—',r.plate||'—',embarkedProfile||'Não identificado',freight==null?'Negociar':billingMoney(freight),toll==null?'Cadastrar pedágio':billingMoney(toll),billingMoney(comp),billingMoney(advance),billingMoney(0),billingMoney(total),tariff?.tariff_reference!=null?'Prévia '+billingMoney(tariff.tariff_reference):'Tarifa pendente','Pendente','Pendente','Pendente','—','—','—','—','Pendente','Pendente']);
+   metadata.push({id,plan,branch:'LONDRINA',route:r,freight,toll,city:r.city,details:cityList.map(city=>({city,band:null,distance:null})),revenue:null});
+   filterFacts.push({driver:String(r.driver_name||''),year:Number(String(dateKey).slice(0,4)),month:Number(String(dateKey).slice(5,7)),day:Number(String(dateKey).slice(8,10)),profile:prof,margin,branch:'LONDRINA'});
+   summaryRows.push({id,plan,branch:'LONDRINA',routeStatus,city:r.city||'',routeId:r.id,date:dateKey,driver:String(r.driver_name||''),plate:String(r.plate||''),cpf:null,cityCount:cityList.length,weight,operationalWeight:r.gross_weight==null?null:weight,referenceKm:null,deliveries,goods,freight,toll,comp,advance,total,revenue,icms:null,otherTaxes:null,totalTaxes:null,aver:null,adminCost:null,operatingCost:null,cteCost:null,margin});continue;
+  }
   const matched=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+contractedProfile)||[]).map(x=>({...x,routeCity:city})));
   const payRates=cityList.flatMap(city=>(rateIndex.get(billingCityKey(city)+'|'+prof)||[]).map(x=>({...x,routeCity:city}))); 
   matched.sort((x,y)=>Number(y.distance_km||0)-Number(x.distance_km||0)||Number(y.band)-Number(x.band));const decisive=matched[0];
@@ -2309,14 +2331,16 @@ function renderBillingSnapshot(snapshot){
  const {result,metadata,summaryRows,filterFacts}=snapshot;
  const dateFrom=$('billing-date-from')?.value||'',dateTo=$('billing-date-to')?.value||'';
  if(dateFrom&&dateTo&&dateFrom>dateTo)throw Error('A data inicial deve ser anterior ou igual à data final.');
- const criteria={paymentStatus:$('billing-payment-status').value,driver:$('billing-driver').value,year:$('billing-year').value,month:$('billing-month').value,fortnight:$('billing-fortnight').value,profile:$('billing-profile').value,margin:$('billing-margin').value};
- const keep=filterFacts.map((x,i)=>(!dateFrom||String(summaryRows[i].date||'').slice(0,10)>=dateFrom)&&(!dateTo||(summaryRows[i].date&&String(summaryRows[i].date).slice(0,10)<=dateTo))&&(!criteria.paymentStatus||payStatus(summaryRows[i])===criteria.paymentStatus)&&(!criteria.driver||x.driver===criteria.driver)&&(!criteria.year||x.year===Number(criteria.year))&&(!criteria.month||x.month===Number(criteria.month))&&(!criteria.fortnight||(criteria.fortnight==='1'?x.day>=1&&x.day<=15:x.day>=16))&&(!criteria.profile||x.profile===criteria.profile)&&(!criteria.margin||(criteria.margin==='positive'?x.margin!=null&&x.margin>0:criteria.margin==='negative'?x.margin!=null&&x.margin<0:criteria.margin==='zero'?x.margin===0:x.margin==null)));
+ const criteria={branch:$('billing-branch').value,paymentStatus:$('billing-payment-status').value,driver:$('billing-driver').value,year:$('billing-year').value,month:$('billing-month').value,fortnight:$('billing-fortnight').value,profile:$('billing-profile').value,margin:$('billing-margin').value};
+ const keep=filterFacts.map((x,i)=>(!criteria.branch||(x.branch||'SUMARE')===criteria.branch)&&(!dateFrom||String(summaryRows[i].date||'').slice(0,10)>=dateFrom)&&(!dateTo||(summaryRows[i].date&&String(summaryRows[i].date).slice(0,10)<=dateTo))&&(!criteria.paymentStatus||payStatus(summaryRows[i])===criteria.paymentStatus)&&(!criteria.driver||x.driver===criteria.driver)&&(!criteria.year||x.year===Number(criteria.year))&&(!criteria.month||x.month===Number(criteria.month))&&(!criteria.fortnight||(criteria.fortnight==='1'?x.day>=1&&x.day<=15:x.day>=16))&&(!criteria.profile||x.profile===criteria.profile)&&(!criteria.margin||(criteria.margin==='positive'?x.margin!=null&&x.margin>0:criteria.margin==='negative'?x.margin!=null&&x.margin<0:criteria.margin==='zero'?x.margin===0:x.margin==null)));
  const indices=keep.map((v,i)=>v?i:-1).filter(i=>i>=0);
  const sortValue=i=>{const r=summaryRows[i],st=payRowState(r),v=result[i];switch(billingSortIndex){case 0:return payStatus(r);case 1:return r.plan;case 2:return r.date;case 3:return r.cityCount;case 4:return r.city;case 6:return r.operationalWeight;case 8:return r.deliveries;case 9:return r.driver;case 12:return r.freight;case 13:return r.toll;case 14:return r.comp;case 15:return r.advance;case 16:return st.paid;case 17:return st.due;case 28:return st.settled;case 29:return st.balance;case 30:return r.referenceKm;default:{const x=v[billingSortIndex-1];if(typeof x==='number')return x;if(typeof x==='string'&&(/R\$|%/.test(x)))return Number(x.replace(/[^0-9,.-]/g,'').replace(/\./g,'').replace(',','.'));return x;}}};
  if(billingSortIndex!==null)indices.sort((i,j)=>{const x=sortValue(i),y=sortValue(j);if(x==null)return y==null?0:1;if(y==null)return -1;return (billingSortAsc?1:-1)*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt-BR',{numeric:true}));});
  const filteredResult=indices.map(i=>result[i]),filteredMeta=indices.map(i=>metadata[i]),filteredSummary=indices.map(i=>summaryRows[i]);
- topKpiUpdate('billing',[topNum(filteredSummary.length),billingMoney(filteredSummary.reduce((n,x)=>n+Number(x.revenue||0),0)),billingMoney(filteredSummary.reduce((n,x)=>n+Number(x.total||0),0)),billingMoney(filteredSummary.reduce((n,x)=>n+Number(x.margin||0),0)),topNum(filteredSummary.filter(x=>payStatus(x)==='pending').length),topNum(filteredSummary.filter(x=>payStatus(x)==='settled').length)]);
- paymentCandidates=filteredSummary.filter(r=>!payNoBoard(r));
+ $('londrina-finance-note').classList.toggle('hidden',!filteredSummary.some(r=>r.branch==='LONDRINA'));
+ const sumKnown=k=>filteredSummary.some(r=>r[k]!=null)?billingMoney(filteredSummary.reduce((n,r)=>n+Number(r[k]||0),0)):'—';
+ topKpiUpdate('billing',[topNum(filteredSummary.length),sumKnown('revenue'),sumKnown('total'),sumKnown('margin'),topNum(filteredSummary.filter(x=>payStatus(x)==='pending').length),topNum(filteredSummary.filter(x=>payStatus(x)==='settled').length)]);
+ paymentCandidates=filteredSummary.filter(r=>!payNoBoard(r)&&(r.branch!=='LONDRINA'||(r.driver&&r.total!=null&&r.total>0)));
  billingSummaryRender(filteredSummary);
  managementBillingCache=summaryRows.map((x,i)=>({...x,profile:filterFacts[i]?.profile||''}));
  billingPage=Math.min(Math.max(0,billingPage),Math.max(0,Math.ceil(filteredResult.length/50)-1));
@@ -2324,6 +2348,7 @@ function renderBillingSnapshot(snapshot){
  for(let i=0;i<filteredResult.length;i++){filteredResult[i][15]=billingMoney(payRowState(filteredSummary[i]).paid);filteredResult[i][2]=filteredSummary[i].cityCount??'—';filteredResult[i][5]=filteredSummary[i].operationalWeight==null?'—':billingKg(filteredSummary[i].operationalWeight);}
  $('billing-table').innerHTML=table(['Plano','Data rota','Qtd. cidades','Cidade determinante','Faixa','Peso','Valor mercadoria','Qtd. entregas','Motorista','Placa','Perfil embarcado','Frete a pagar','Pedágio','Adicional','Total adiantamento','Adiantamento pago','Total a pagar','Receita bruta','ICMS','Demais tributos (provisão)','Total impostos','Averbação','Desp. operacionais','Desp. administrativas','Emissão CT-e','Margem R$ (estimada)','Margem % (estimada)'],visibleResult);
  $('billing-table').querySelectorAll('tbody tr').forEach((tr,i)=>{const meta=visibleMetadata[i],c=billingComplements.get(meta.id)||{amount:0,reason:''};
+  if(meta.branch==='LONDRINA'){const label=document.createElement('small');label.textContent=' · Londrina';tr.children[0].append(label);const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Negociar frete';b.onclick=()=>openLondrinaNegotiation(meta.route).catch(e=>message(e.message,true));tr.children[11].append(document.createElement('br'),b);const city=document.createElement('button');city.type='button';city.className='billing-city-link';city.textContent=meta.city||'Cidades';city.onclick=()=>openProgrammingCities(meta.route);tr.children[3].replaceChildren(city);return;}
   const amount=document.createElement('input');amount.type='text';amount.inputMode='decimal';amount.autocomplete='off';amount.className='billing-comp-input';amount.value=Number(c.amount)>0?Number(c.amount).toFixed(2).replace('.',','):'';amount.placeholder='0,00';amount.title='Edite e pressione Enter ou saia da célula para salvar; apague para excluir';
   const defaultReason='ADICIONAL DE FRETE';
   const reason=document.createElement('select');reason.className='billing-reason-input';
@@ -2528,7 +2553,8 @@ function renderManagement(){
  const from=$('management-from').value,to=$('management-to').value;
  if(from&&to&&from>to){$('management-info').textContent='A data inicial não pode ser posterior à data final.';return;}
  const driver=$('management-driver').value,profile=$('management-profile').value,city=$('management-city').value;
- const rows=data.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!driver||r.driver===driver)&&(!profile||r.profile===profile)&&(!city||r.city===city));
+ const branch=$('management-branch').value;
+ const rows=data.filter(r=>(!branch||(r.branch||'SUMARE')===branch)&&(!from||r.date>=from)&&(!to||r.date<=to)&&(!driver||r.driver===driver)&&(!profile||r.profile===profile)&&(!city||r.city===city));
  renderDailyProfitability(rows);
  const complete=rows.filter(r=>[r.revenue,r.icms,r.total,r.margin].every(v=>v!=null&&Number.isFinite(Number(v))));
  const incomplete=rows.length-complete.length;
@@ -2614,9 +2640,10 @@ async function loadManagementIBGE(){
  return managementIBGELoading;
 }
 for(const id of ['management-rank-metric','management-min-routes'])$(id).addEventListener('change',renderManagement);
-for(const id of ['management-from','management-to','management-driver','management-profile','management-city'])$(id).addEventListener('change',renderManagement);
+for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).addEventListener('change',renderManagement);
 $('management-refresh').onclick=()=>loadManagement().catch(e=>message(e.message,true));
-$('management-clear').onclick=()=>{for(const id of ['management-from','management-to','management-driver','management-profile','management-city'])$(id).value='';renderManagement();};
+$('management-clear').onclick=()=>{for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).value='';renderManagement();};
+$('billing-branch').onchange=()=>{billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
 $('billing-filter').onclick=()=>{billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
 $('billing-clear').onclick=()=>{for(const id of ['billing-driver','billing-year','billing-month','billing-fortnight','billing-profile','billing-margin','billing-payment-status','billing-date-from','billing-date-to']){if($(id))$(id).value='';};billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
 $('billing-refresh').onclick=()=>loadBilling().catch(e=>message(e.message,true));
