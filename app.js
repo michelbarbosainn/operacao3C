@@ -1171,7 +1171,7 @@ async function loadRoutes(which){
    const footer=make('sac-native-footer','');const state=make('sac-native-status',routeDisplayStatus(r));state.dataset.status=routeDisplayStatus(r);
    const open=document.createElement('button');open.type='button';open.className='sac-native-open';open.textContent='Abrir SAC';open.onclick=()=>openPlanInvoices(r);
    const details=document.createElement('button');details.type='button';details.className='sac-native-details';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('sac-expanded');details.setAttribute('aria-expanded',String(expanded));details.textContent=expanded?'Recolher ▴':'Detalhes ▾';};
-   footer.append(state,open,details);card.append(head,driver,meta);if(r.sac_carryover)card.append(make('sac-carryover-mobile','Remanescente · '+brDate(r.route_date)));card.append(footer,route360Button(r));tr.children[0].append(card);tr.classList.add('sac-native-row');routeBranchIdentity(tr,card,r.branch_code);
+   const actions=make('route-card-actions','');actions.append(open,details,route360Button(r,true));footer.append(state,actions);card.append(head,driver,meta);if(r.sac_carryover)card.append(make('sac-carryover-mobile','Remanescente · '+brDate(r.route_date)));card.append(footer);tr.children[0].append(card);tr.classList.add('sac-native-row');routeBranchIdentity(tr,card,r.branch_code);
   }
   const dateCell=tr.children[which==='routes'?2:3],dateButton=document.createElement('button');dateButton.className='driver-inline';dateButton.textContent=brDate(r.route_date);dateButton.title='Reprogramar com justificativa';dateButton.disabled=!r.is_active;dateButton.onclick=()=>openReschedule(r);dateCell.textContent='';dateCell.append(dateButton);
   const statusCell=tr.children[which==='routes'?12:13],pill=document.createElement('span'),status=routeDisplayStatus(r);pill.className='route-pill '+(status==='PROGRAMADO'?'programmed':status==='EMPLACAR'?'toassign':status==='NÃO EMBARCOU'?'notboarded':'other');pill.textContent=status;statusCell.textContent='';statusCell.append(pill);
@@ -1250,7 +1250,7 @@ async function loadRoutes(which){
    const details=document.createElement('button');details.type='button';details.className='program-action-details secondary';
    const setExpanded=expanded=>{tr.classList.toggle('program-expanded',expanded);details.textContent=expanded?'Recolher':'Detalhes';details.setAttribute('aria-expanded',String(expanded));};
    setExpanded(false);details.onclick=()=>setExpanded(!tr.classList.contains('program-expanded'));action.onclick=()=>{setExpanded(true);edit.click();};
-   foot.append(action,details);card.append(head,name,meta,foot);
+   const actions=make('route-card-actions','');actions.append(action,details);foot.append(actions);card.append(head,name,meta,foot);
    if(r.branch_code==='LONDRINA'&&financeOwner&&r.parent_route_id==null){
     const negotiate=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Negociar frete';b.onclick=()=>openLondrinaNegotiation(r).catch(e=>message(e.message,true));return b;};
     const combine=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Combinar planos';b.onclick=()=>openLondrinaGroup(r).catch(e=>message(e.message,true));return b;};
@@ -1258,12 +1258,12 @@ async function loadRoutes(which){
     const extras=make('program-mobile-extra-actions hidden','');extras.id='program-extra-actions-'+r.id;extras.append(negotiate(),combine());
     more.setAttribute('aria-controls',extras.id);more.setAttribute('aria-expanded','false');
     more.onclick=()=>{const open=extras.classList.toggle('hidden')===false;more.textContent=open?'Menos':'Mais';more.setAttribute('aria-expanded',String(open));};
-    foot.append(more);card.append(extras);
+    actions.append(more);card.append(extras);
     const br=document.createElement('br'),desktopNegotiate=negotiate(),desktopCombine=combine();
     for(const el of [br,desktopNegotiate,desktopCombine])el.classList.add('program-finance-desktop');
     driverCell.append(br,desktopNegotiate,desktopCombine);
    }
-   card.append(route360Button(r));tr.children[0].append(card);routeBranchIdentity(tr,card,r.branch_code);
+   actions.append(route360Button(r,true));tr.children[0].append(card);routeBranchIdentity(tr,card,r.branch_code);
 
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];
@@ -2049,7 +2049,7 @@ $('tower-finance').onclick=()=>showTab('billing');
 
 // V7.4 — route evidence is read-only, using the same authorized record and RPCs.
 let route360Generation=0;
-function route360Button(r){const b=document.createElement('button');b.type='button';b.className='route360-link';b.textContent='Visão 360°';b.setAttribute('aria-label','Visão 360° do plano '+(r.plan_number||''));b.onclick=()=>openRoute360(r);return b;}
+function route360Button(r,compact=false){const b=document.createElement('button');b.type='button';b.className='route360-link';b.textContent=compact?'360°':'Visão 360°';b.title='Visão 360°';b.setAttribute('aria-label','Visão 360° do plano '+(r.plan_number||''));b.onclick=()=>openRoute360(r);return b;}
 async function openRoute360(r){
  const generation=++route360Generation,context=coreContext,sourceTab=tab;
  if(!context||!r?.id){message('Rota ou filial não validada.',true);return;}

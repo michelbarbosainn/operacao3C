@@ -19,6 +19,7 @@ try {
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.setContent(html);
  await page.addStyleTag({content:css});
+ await page.addStyleTag({content:readFileSync(new URL('../route360-v74.css',import.meta.url),'utf8')});
  await page.evaluate(() => {
    document.querySelector('#login-panel').classList.add('hidden');
    document.querySelector('#main').classList.remove('hidden');
@@ -61,7 +62,7 @@ try {
    target.innerHTML='<table><thead><tr><th>Plano</th><th>Motorista</th><th>Placa</th></tr></thead><tbody></tbody></table>';
    for (const [code,number,name,status] of [['SUMARE','6103000001','Motorista Exemplo Silva','PROGRAMADO'],['LONDRINA','6103000002','Motorista Exemplo da Costa','EM ROTA']]){
     const row=document.createElement('tr');row.className=cls;
-    row.innerHTML='<td><div class="plan-whatsapp-wrap">'+number+'</div><div class="'+cardClass+'"><div class="'+headClass+'"><span>PLANO '+number+'</span><span>28/12/2026</span></div><div class="'+nameClass+'">'+name+'</div><div class="'+metaClass+'">Cidade de exemplo · 1.240 kg · 3 entregas · ABC1D23</div><div class="'+footerClass+'"><span class="'+statusClass+'" data-status="'+status+'">'+status+'</span><button type="button" class="'+(id==='route-table'?'program-action-primary':'sac-native-open')+'">'+(id==='route-table'?'Editar escala':'Abrir SAC')+'</button><button type="button">Detalhes ▾</button></div></div></td><td>Detalhes da rota</td><td>ABC1D23</td>';
+    row.innerHTML='<td><div class="plan-whatsapp-wrap">'+number+'</div><div class="'+cardClass+'"><div class="'+headClass+'"><span>PLANO '+number+'</span><span>28/12/2026</span></div><div class="'+nameClass+'">'+name+'</div><div class="'+metaClass+'">Cidade de exemplo · 1.240 kg · 3 entregas · ABC1D23</div><div class="'+footerClass+'"><span class="'+statusClass+'" data-status="'+status+'">'+status+'</span><div class="route-card-actions"><button type="button" class="'+(id==='route-table'?'program-action-primary':'sac-native-open')+'">'+(id==='route-table'?'Escala':'Abrir SAC')+'</button><button type="button" class="'+(id==='route-table'?'program-action-details secondary':'sac-native-details')+'">Detalhes'+(id==='route-table'?'':' ▾')+'</button>'+(id==='route-table'&&code==='LONDRINA'?'<button type="button" class="program-action-more secondary">Mais</button>':'')+'<button type="button" class="route360-link" aria-label="Visão 360° do plano '+number+'">360°</button></div></div></div></td><td>Detalhes da rota</td><td>ABC1D23</td>';
     if(id==='sac-table')row.firstElementChild.classList.add('sac-mobile-plan');
     target.querySelector('tbody').append(row);
     fixture.identity(row,row.querySelector('.'+cardClass),code);
@@ -81,6 +82,19 @@ try {
    assert.equal(measurement.groupFits,true,panel+' group at '+width);
    assert.equal(measurement.buttonsFit,true,panel+' buttons at '+width);
    assert.equal(measurement.rowsFit,true,panel+' rows at '+width);
+   if(width<=740){
+    for(const actions of await page.locator('#'+prefix+'-table .route-card-actions').all()){
+     const geometry=await actions.evaluate(group=>{
+      const rect=group.getBoundingClientRect(),card=group.parentElement.getBoundingClientRect();
+      const buttons=[...group.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+      const view=buttons.at(-1);
+      return {fits:rect.right<=card.right+1&&rect.left>=card.left-1, inline:buttons.every(b=>Math.abs(b.top-view.top)<2),touch:view.width>=44&&view.height>=44};
+     });
+     assert.equal(geometry.fits,true,panel+' action group fits at '+width);
+     assert.equal(geometry.inline,true,panel+' 360 alongside actions at '+width);
+     assert.equal(geometry.touch,true,panel+' 360 touch target at '+width);
+    }
+   }
    assert.notEqual(measurement.stripes[0],measurement.stripes[1],panel+' branch colors at '+width);
    assert.ok(measurement.labels.every(v=>v!=='none'),panel+' labels at '+width);
   }
