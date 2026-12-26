@@ -194,9 +194,8 @@ try {
  const pureTower=readFileSync(new URL('../lib/control-tower-v73.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
  await page.addScriptTag({content:`(()=>{
   const $=id=>document.getElementById(id);
-  ${pureHome}
-  ${pureTower}
-  const towerScope=scopedRoutes,towerAnalyze=analyzeRoutes,towerCategories=categories;
+  const {homePeriod,homeMetrics,homeGreeting}=(()=>{${pureHome};return {homePeriod,homeMetrics,homeGreeting};})();
+  const {towerScope,towerAnalyze,towerCategories}=(()=>{${pureTower};return {towerScope:scopedRoutes,towerAnalyze:analyzeRoutes,towerCategories:categories};})();
   const coreBranchName=code=>code;
   const today=()=> '2026-12-26',routeDisplayStatus=r=>r.route_status,topNum=n=>String(n);
   const coreBranchOptions=(el,items,all)=>{let prev=el.value;el.replaceChildren();if(all)el.add(new Option('Todas',''));for(const b of items)el.add(new Option(b.name,b.code));if([...el.options].some(o=>o.value===prev))el.value=prev;};
