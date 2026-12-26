@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const css=readFileSync(new URL('../visual-v6.css',import.meta.url),'utf8');
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const extract=(start,end)=>{const from=app.indexOf(start),to=app.indexOf(end,from);assert.ok(from>=0&&to>from);return app.slice(from,to);};
+const dates=vm.runInNewContext(extract('function programAppliedDateText(', 'function renderProgramAppliedDateInfo(')+'\nprogramAppliedDateText');
+const applied={routeDate:'2026-12-28',requestDate:'',count:42};
+assert.equal(dates(applied,'2026-12-28','').text,'42 rotas · 28/12/2026');
+assert.equal(dates(applied,'2026-12-25','').pending,true);
+assert.match(dates(applied,'2026-12-25','').text,/28\/12\/2026.*Pesquise para atualizar/);
+assert.equal(dates({routeDate:'',requestDate:'2026-12-23',count:1},'','2026-12-23').text,'1 rota · Todas as datas · solicitação 23/12/2026');
+assert.equal(dates(null,'2026-12-25','').pending,false);
+const classes=new Set(),attributes={},glyph={textContent:''};
+const body={classList:{toggle(key,v){if(v)classes.add(key);else classes.delete(key);},contains:key=>classes.has(key)}};
+let loggedIn=true,focused='';
+const ctx={document:{body},mobileViewport:{matches:true},mobileShell:{inert:false},
+  mobileMenuToggle:{setAttribute:(k,v)=>attributes[k]=v,querySelector:()=>glyph,focus:()=>focused='header'},
+  mobileSidebar:{querySelector:()=>({focus:()=>focused='sidebar'})},
+  $:id=>({classList:{contains:k=>id==='main'&&k==='hidden'&&!loggedIn}})};
+vm.createContext(ctx);
+vm.runInContext(extract('function setMobileNavigation(', 'mobileMenuToggle.onclick='),ctx);
+ctx.setMobileNavigation(true);
+assert.ok(classes.has('mobile-nav-open'));assert.equal(attributes['aria-expanded'],'true');
+assert.equal(ctx.mobileShell.inert,true);assert.equal(focused,'sidebar');
+ctx.setMobileNavigation(false);
+assert.ok(!classes.has('mobile-nav-open'));assert.equal(attributes['aria-expanded'],'false');
+assert.equal(ctx.mobileShell.inert,false);assert.equal(focused,'header');
+ctx.mobileViewport.matches=false;ctx.setMobileNavigation(true);assert.ok(!classes.has('mobile-nav-open'));
+ctx.mobileViewport.matches=true;loggedIn=false;ctx.setMobileNavigation(true);assert.ok(!classes.has('mobile-nav-open'));
+assert.ok(html.includes('aria-controls="main-sidebar"'));
+assert.ok(html.includes('id="mobile-menu-backdrop"'));
+assert.match(html,/visual-v6\.css\?v=5\.2\.9\.[456789]/);
+assert.match(html,/app\.js\?v=5\.2\.9\.[456789]/);
+assert.match(css,/\.data-panel \.branch-switch button\.branch-option\{background:#fff!important;color:#173a5c!important/);
+assert.match(css,/\.data-panel \.branch-switch button\.branch-option\[aria-pressed="true"\]\{background:#09294b!important;color:#fff!important/);
+assert.match(css,/body \.shell,body\.sidebar-collapsed \.shell\{margin-left:0!important/);
+assert.match(css,/\.program-mobile-extra-actions:not\(\.hidden\)\{display:grid/);
+const actions=extract("if(r.branch_code==='LONDRINA'&&financeOwner&&r.parent_route_id==null){","tr.children[0].append(card);routeBranchIdentity");
+assert.match(actions,/openLondrinaNegotiation\(r\)/);assert.match(actions,/openLondrinaGroup\(r\)/);
+assert.match(actions,/extras\.append\(negotiate\(\),combine\(\)\)/);
+assert.match(actions,/driverCell\.append\(br,desktopNegotiate,desktopCombine\)/);
+assert.match(actions,/extras\.classList\.toggle\('hidden'\)/);
+console.log('Mobile compact regression OK: applied date, mobile menu, accessible controls, branch contrast and Londrina finance actions.');

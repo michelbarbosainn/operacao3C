@@ -1,0 +1,12 @@
+#management-financial-intelligence{margin:12px 0;border:1px solid #d8e2ec;border-radius:10px;padding:12px;background:#fff}
+#management-financial-intelligence h2{font-size:17px;margin:0 0 6px}
+.fin-v76-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.fin-v76-grid>div{border:1px solid #dae4ee;border-radius:8px;padding:9px;min-width:0;overflow-wrap:anywhere}
+.fin-v76-grid small{display:block;font-size:11px;color:#526a83}
+.fin-v76-grid strong{font-size:17px;color:#173650}
+.fin-v76-list{display:grid;gap:6px;margin:8px 0}
+.fin-v76-item{border:1px solid #dae4ee;border-left:3px solid #cb8b31;border-radius:8px;padding:9px;overflow-wrap:anywhere}
+.fin-v76-item strong{display:block;font-size:13px;color:#173650}
+.fin-v76-item small{display:block;color:#526a83;margin:4px 0}
+#management-financial-intelligence summary{cursor:pointer;font-weight:650;padding:8px 0}
+@media(max-width:740px){.fin-v76-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#management-financial-intelligence{padding:10px}}

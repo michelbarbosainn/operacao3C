@@ -1,0 +1,12 @@
+#panel-home .home-prefs{border:1px solid var(--v8-line);border-radius:12px;padding:9px 11px;margin:8px 0}
+#panel-home .home-prefs summary{cursor:pointer;font-weight:650;font-size:13px;color:var(--v8-navy);min-height:44px;display:flex;align-items:center;justify-content:space-between}
+#panel-home .home-prefs summary::after{content:'⌄';font-size:18px}
+#panel-home .home-prefs[open] summary::after{content:'⌃'}
+#panel-home .home-prefs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0}
+#panel-home .home-prefs-grid select{min-height:44px;width:100%;min-width:0}
+#panel-home .home-pref-row{display:flex;align-items:center;gap:6px;min-height:44px;border-bottom:1px solid var(--v8-line);padding:2px 0}
+#panel-home .home-pref-row label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;margin:0;font-size:12px;cursor:pointer}
+#panel-home .home-pref-row input{width:18px;height:18px;flex:0 0 18px;margin:0}
+#panel-home .home-pref-row button{width:44px;min-width:44px;min-height:44px;padding:5px;border-radius:8px}
+#panel-home .home-prefs-status{color:var(--v8-muted);font-size:11px;margin:8px 0}
+#panel-home #home-prefs-reset{min-height:44px}
