@@ -1574,3 +1574,53 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #modalbg .londrina-decision textarea#neg-reason{font-size:16px!important}
  #modalbg>.modal:has(#neg-freight) #modal-save{width:100%;font-weight:650;border-radius:8px}
 }
+
+/* 5.2.9.7 — SAC Clean Experience: one operational language across branches. */
+#panel-sac .route-compact-filters>div[data-filter-field]{min-width:0!important}
+#panel-sac .route-compact-filters label{margin:0 0 4px;line-height:1.2}
+#panel-sac .route-compact-filters :is(input,select){box-sizing:border-box;min-width:0;width:100%;max-width:100%}
+#panel-sac .gm-import-feedback-row:has(#gm-import-feedback:empty){display:none}
+#sac-filter-info{font-size:12px;line-height:1.4;margin:6px 2px 9px;overflow-wrap:anywhere}
+#sac-filter-info:empty{display:none}
+#sac-filter-info.route-filter-pending{color:#8a570d;font-weight:600}
+#panel-sac .route-compact-filters #sac-filter{width:100%;margin:0}
+#panel-sac .program-toolbar-compact{display:none}
+@media(min-width:741px){
+ #panel-sac .route-compact-filters{grid-template-columns:minmax(0,1fr) 128px 128px!important;grid-template-areas:"search date request" "driver invoice profile" "status status apply"!important;align-content:start!important}
+}
+@media(min-width:1500px){
+ #panel-sac .route-compact-filters{grid-template-columns:minmax(140px,1.5fr) 106px 128px 128px minmax(170px,1.7fr) minmax(90px,.8fr) minmax(110px,1fr) max-content!important;grid-template-areas:"search invoice date request driver profile status apply"!important}
+}
+#panel-sac .route-compact-filters>div[data-filter-field="search"]{grid-area:search!important}
+#panel-sac .route-compact-filters>div[data-filter-field="invoice"]{grid-area:invoice!important}
+#panel-sac .route-compact-filters>div[data-filter-field="date"]{grid-area:date!important}
+#panel-sac .route-compact-filters>div[data-filter-field="request"]{grid-area:request!important}
+#panel-sac .route-compact-filters>div[data-filter-field="driver"]{grid-area:driver!important}
+#panel-sac .route-compact-filters>div[data-filter-field="profile"]{grid-area:profile!important}
+#panel-sac .route-compact-filters>div[data-filter-field="status"]{grid-area:status!important}
+#panel-sac .route-compact-filters>div[data-filter-field="apply"]{grid-area:apply!important}
+@media(max-width:740px){
+ #panel-sac>.head{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:max-content max-content!important;grid-auto-rows:max-content!important;align-content:start!important;align-items:start!important;justify-content:stretch!important;justify-items:stretch!important;gap:7px!important;height:auto!important;min-height:0!important;max-height:none!important;flex:none!important;padding:3px 2px 0!important;margin:0 0 5px!important}
+ #panel-sac>.head>div:first-child{height:auto!important;min-height:0!important;margin:0!important;padding:0!important;text-align:left!important}
+ #panel-sac>.head>.gm-sac-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:max-content!important;align-content:start!important;align-items:center!important;justify-content:start!important;gap:5px!important;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important}
+ #panel-sac>.head .gm-sac-actions button{margin:0!important;min-height:44px!important;height:44px!important;border-radius:7px!important;font-weight:600!important}
+ #panel-sac .program-toolbar-wide{display:none}
+ #panel-sac .program-toolbar-compact{display:inline}
+ #panel-sac .branch-filter-wrap{margin:5px 0 7px!important}
+ #panel-sac .route-compact-filters{grid-template-columns:minmax(0,1fr) clamp(118px,30vw,132px)!important;grid-auto-rows:max-content!important;align-items:end!important;align-content:start!important;gap:7px!important;padding:8px!important;margin:6px 0!important}
+ #panel-sac .route-compact-filters:not(.sac-filters-expanded){grid-template-areas:"search date" "invoice apply"!important}
+ #panel-sac .route-compact-filters.sac-filters-expanded{grid-template-areas:"search date" "invoice request" "driver profile" "status apply"!important}
+ #panel-sac .route-compact-filters>div[data-filter-field]{order:0!important;width:100%!important;min-width:0!important;max-width:100%!important}
+ #panel-sac .route-compact-filters:not(.sac-filters-expanded)>div[data-filter-field]:is([data-filter-field="search"],[data-filter-field="invoice"],[data-filter-field="date"],[data-filter-field="apply"]){display:block!important}
+ #panel-sac .route-compact-filters:not(.sac-filters-expanded)>div[data-filter-field]:is([data-filter-field="request"],[data-filter-field="driver"],[data-filter-field="profile"],[data-filter-field="status"]){display:none!important}
+ #panel-sac .route-compact-filters.sac-filters-expanded>div[data-filter-field]{display:block!important}
+ #panel-sac .route-compact-filters .sac-date-wrap :is(#sac-date,#sac-request-date){position:absolute;inset:0;opacity:0;z-index:1;cursor:pointer;height:100%!important}
+ #panel-sac .route-compact-filters .sac-date-display{font-size:13px!important;justify-content:center;padding:5px 6px!important;white-space:nowrap}
+ #panel-sac .route-compact-filters :is(#sac-search,#sac-driver,#sac-invoice){padding-inline:8px!important}
+ #panel-sac .route-compact-filters #sac-filter{min-height:44px!important}
+ #sac-filter-info{font-size:11px!important}
+ #sac-table .sac-native-meta{gap:3px 7px!important}
+ #sac-table .sac-native-meta>.sac-native-city{border-left:0;padding-left:0;min-width:0}
+ #sac-table .sac-native-meta>:not(:first-child){border-left:1px solid #d6e1ed;padding-left:7px;white-space:nowrap}
+ #sac-table .sac-native-date{white-space:nowrap;font-variant-numeric:tabular-nums}
+}

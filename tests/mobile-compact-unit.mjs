@@ -31,8 +31,8 @@ ctx.mobileViewport.matches=false;ctx.setMobileNavigation(true);assert.ok(!classe
 ctx.mobileViewport.matches=true;loggedIn=false;ctx.setMobileNavigation(true);assert.ok(!classes.has('mobile-nav-open'));
 assert.ok(html.includes('aria-controls="main-sidebar"'));
 assert.ok(html.includes('id="mobile-menu-backdrop"'));
-assert.match(html,/visual-v6\.css\?v=5\.2\.9\.[456]/);
-assert.match(html,/app\.js\?v=5\.2\.9\.[456]/);
+assert.match(html,/visual-v6\.css\?v=5\.2\.9\.[4567]/);
+assert.match(html,/app\.js\?v=5\.2\.9\.[4567]/);
 assert.match(css,/\.data-panel \.branch-switch button\.branch-option\{background:#fff!important;color:#173a5c!important/);
 assert.match(css,/\.data-panel \.branch-switch button\.branch-option\[aria-pressed="true"\]\{background:#09294b!important;color:#fff!important/);
 assert.match(css,/body \.shell,body\.sidebar-collapsed \.shell\{margin-left:0!important/);

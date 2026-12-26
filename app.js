@@ -125,8 +125,27 @@ if(programPanel){
  programPanel.querySelector('.head .row').append(toggle);
  toggle.onclick=()=>{const expanded=filters.classList.toggle('program-filters-expanded');toggle.setAttribute('aria-expanded',String(expanded));setProgramToolbarLabel(toggle,expanded?'Recolher filtros':'Filtros adicionais',expanded?'Recolher':'Filtros');};
 }
+let lastAppliedSacQuery=null;
+function sacAppliedQueryText(applied,routeDate,requestDate,invoice,search,driver,profile,statuses,branch){
+ if(!applied)return {text:'',pending:false};
+ const dateLabel=v=>v?String(v).split('-').reverse().join('/'):'Todas as datas';
+ const count=Number(applied.count).toLocaleString('pt-BR');
+ const pending=routeDate!==applied.routeDate||requestDate!==applied.requestDate||invoice!==applied.invoice||search!==applied.search||driver!==applied.driver||profile!==applied.profile||statuses!==applied.statuses||branch!==applied.branch;
+ const carry=Number(applied.carryoverCount)||0;
+ return {text:count+' '+(Number(applied.count)===1?'rota':'rotas')+' · '+dateLabel(applied.routeDate)+(applied.requestDate?' · solicitação '+dateLabel(applied.requestDate):'')+(applied.invoice?' · NF '+applied.invoice:'')+(carry?' · '+carry+' '+(carry===1?'remanescente':'remanescentes'):'')+(pending?' · Filtro alterado. Pesquise para atualizar.':''),pending};
+}
+function renderSacAppliedQueryInfo(){
+ const info=$('sac-filter-info');if(!info||!lastAppliedSacQuery)return;
+ const next=sacAppliedQueryText(lastAppliedSacQuery,$('sac-date').value,$('sac-request-date').value,$('sac-invoice').value.trim(),$('sac-search').value.trim(),norm($('sac-driver').value),$('sac-profile').value,selectedSACStatuses().slice().sort().join('|'),queryBranch('sac'));
+ info.textContent=next.text;info.classList.toggle('route-filter-pending',next.pending);
+}
 const sacFilters=document.querySelector('#panel-sac .route-compact-filters');
-if(sacFilters){const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');document.querySelector('#panel-sac .gm-sac-actions').append(toggle);toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');toggle.textContent=open?'Recolher filtros ▴':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(open));};}
+if(sacFilters){
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';setProgramToolbarLabel(toggle,'Filtros adicionais','Filtros');toggle.setAttribute('aria-expanded','false');sacFilters.id='sac-route-filters';toggle.setAttribute('aria-controls','sac-route-filters');document.querySelector('#panel-sac .gm-sac-actions').append(toggle);
+ toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');setProgramToolbarLabel(toggle,open?'Recolher filtros':'Filtros adicionais',open?'Recolher':'Filtros');toggle.setAttribute('aria-expanded',String(open));};
+ sacFilters.addEventListener('input',renderSacAppliedQueryInfo);sacFilters.addEventListener('change',renderSacAppliedQueryInfo);
+}
+
 
 for(const id of ['route-date','route-request-date']){
  const input=$(id);if(!input)continue;
@@ -139,13 +158,16 @@ for(const id of ['route-date','route-request-date']){
  Object.defineProperty(input,'value',{configurable:true,get(){return descriptor.get.call(this);},set(v){descriptor.set.call(this,v);sync();renderProgramAppliedDateInfo();}});
  sync();
 }
-const sacDateInput=$('sac-date');
-if(sacDateInput){
- const dateWrap=document.createElement('div');dateWrap.className='sac-date-wrap';
- const dateText=document.createElement('span');dateText.className='sac-date-display';dateText.setAttribute('aria-hidden','true');
- sacDateInput.before(dateWrap);dateWrap.append(sacDateInput,dateText);
- const syncSacDate=()=>{dateText.textContent=sacDateInput.value?sacDateInput.value.split('-').reverse().join('/'):'DD/MM/AAAA';};
- sacDateInput.addEventListener('input',syncSacDate);sacDateInput.addEventListener('change',syncSacDate);syncSacDate();
+for(const id of ['sac-date','sac-request-date']){
+ const input=$(id);if(!input)continue;
+ const wrap=document.createElement('div');wrap.className='sac-date-wrap';
+ const display=document.createElement('span');display.className='sac-date-display';display.setAttribute('aria-hidden','true');
+ input.before(wrap);wrap.append(input,display);
+ const sync=()=>{display.textContent=input.value?input.value.split('-').reverse().join('/'):'DD/MM/AAAA';};
+ input.addEventListener('input',sync);input.addEventListener('change',sync);
+ const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+ Object.defineProperty(input,'value',{configurable:true,get(){return descriptor.get.call(this);},set(v){descriptor.set.call(this,v);sync();renderSacAppliedQueryInfo();}});
+ sync();
 }
 const sideToggle=$('sidebar-toggle'),cadToggle=$('cadastros-toggle'),cadMenu=$('cadastros-submenu');
 sideToggle.onclick=()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');sideToggle.title=collapsed?'Expandir menu':'Recolher menu';sideToggle.querySelector('span').textContent=collapsed?'Expandir menu':'Recolher menu';};
@@ -877,7 +899,7 @@ async function loadRoutes(which){
  const prefix=which==='sac'?'sac':'route';
  const search=$(prefix+'-search').value.trim();
  const profileFilter=$(prefix+'-profile')?.value||'';
- let a,data,appliedProgramDates=null;
+ let a,data,appliedProgramDates=null,appliedSacQuery=null;
  if(which==='routes'){
   const routeDate=$('route-date').value,requestDate=$('route-request-date').value,driver=norm($('route-driver').value);
   const all=await v13FetchAll(search,queryBranch('route'),routeDate);
@@ -890,7 +912,8 @@ async function loadRoutes(which){
   // V13.25: filtrar o conjunto inteiro ANTES da paginação (evita páginas vazias e totais incorretos).
   const routeDate=$('sac-date').value,requestDate=$('sac-request-date').value,driver=norm($('sac-driver').value);
   const selectedStatuses=selectedSACStatuses();
-  const invoice=await sacFindInvoicePlans($('sac-invoice')?.value);
+  const invoiceText=$('sac-invoice').value.trim();
+  const invoice=await sacFindInvoicePlans(invoiceText);
   const branch=queryBranch('sac');
   const all=await v13FetchAll(search,branch,routeDate);
   if(routeDate&&(!branch||branch==='LONDRINA')){
@@ -907,6 +930,7 @@ async function loadRoutes(which){
   const sacSummary=$('sac-summary');
   if(sacSummary)sacSummary.innerHTML=sacCards.map(([label,value])=>`<div class="v13-card"><small>${esc(label)}</small><strong>${Number(value).toLocaleString('pt-BR')}</strong></div>`).join('');
   a={total:filtered.length};data=filtered.slice(pages.sac*50,(pages.sac+1)*50);
+  appliedSacQuery={routeDate,requestDate,invoice:invoiceText,search,driver,profile:profileFilter,statuses:selectedStatuses.slice().sort().join('|'),branch,count:filtered.length,carryoverCount:filtered.filter(r=>r.sac_carryover===true).length};
  }
  const headers=which==='routes'?['Plano','Complemento Solicitação','Data rota','Data car.','Hora car.','Cidade','Peso','Valor NF','Entregas','Perfil','Motorista','Placa','Status rota','Carregado','GreenMile']:['Plano','Complemento','Solicitação','Data rota','Data car.','Hora car.','Cidade','Perfil','Peso','Entregas','Valor NF','Motorista','Placa','Status rota','GreenMile','Performance'];
  const target=$(which==='sac'?'sac-table':'route-table');
@@ -925,6 +949,7 @@ async function loadRoutes(which){
  if(which==='routes')window.innovaVisibleProgramRows=data.map(r=>({...r}));
  target.innerHTML=table(headers,data.map(r=>which==='routes'?[r.plan_number,routeComplement(r),brDate(r.route_date),brDate(r.loading_on),r.loading_time||'—',r.city,r.gross_weight,r.merchandise_value,r.delivery_count,r.vehicle_profile,r.driver_name,r.plate,routeDisplayStatus(r),'',r.gm_status]:[r.plan_number,r.complement,brDate(r.request_date),brDate(r.route_date),brDate(r.loading_on),r.loading_time||'—',r.city,r.vehicle_profile,r.gross_weight,r.delivery_count,r.merchandise_value,r.driver_name,r.plate,routeDisplayStatus(r),r.gm_status,'—']));
  if(which==='routes'&&appliedProgramDates){lastAppliedProgramDates=appliedProgramDates;renderProgramAppliedDateInfo();}
+ if(which==='sac'&&appliedSacQuery){lastAppliedSacQuery=appliedSacQuery;renderSacAppliedQueryInfo();}
  closeComplementPopup();
  if(which==='routes'){
   target.querySelectorAll('thead th').forEach((th,i)=>{th.classList.add('route-sortable');th.tabIndex=0;th.setAttribute('role','button');th.title='Ordenar por esta coluna';const arrow=document.createElement('span');arrow.className='route-sort-arrow';arrow.textContent=routeSort.index===i?(routeSort.dir===-1?' ▼':' ▲'):' ↕';th.append(arrow);const change=()=>{routeSort={index:i,dir:routeSort.index===i?-routeSort.dir:-1};pages.routes=0;loadRoutes('routes').catch(e=>message(e.message,true));};th.onclick=change;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();change();}};});
@@ -970,7 +995,7 @@ async function loadRoutes(which){
    const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
    const head=make('sac-native-head','');head.append(make('sac-native-plan','PLANO '+(r.plan_number||'—')),make('sac-native-date',brDate(r.route_date)));
    const driver=make('sac-native-driver',r.driver_name||'Motorista não informado');
-   const meta=make('sac-native-meta','');meta.append(make('sac-native-weight',r.gross_weight==null?'Peso não informado':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg'),make('sac-native-city',r.city||'Cidade não informada'),make('route-card-deliveries',r.delivery_count==null?'Entregas não informadas':r.delivery_count+' '+(Number(r.delivery_count)===1?'entrega':'entregas')));
+   const meta=make('sac-native-meta','');meta.append(make('sac-native-city',r.city||'Cidade não informada'),make('sac-native-weight',r.gross_weight==null?'Peso não informado':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg'),make('route-card-deliveries',r.delivery_count==null?'Entregas não informadas':r.delivery_count+' '+(Number(r.delivery_count)===1?'entrega':'entregas')));if(r.plate)meta.append(make('sac-native-plate',r.plate));
    const footer=make('sac-native-footer','');const state=make('sac-native-status',routeDisplayStatus(r));state.dataset.status=routeDisplayStatus(r);
    const open=document.createElement('button');open.type='button';open.className='sac-native-open';open.textContent='Abrir SAC';open.onclick=()=>openPlanInvoices(r);
    const details=document.createElement('button');details.type='button';details.className='sac-native-details';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('sac-expanded');details.setAttribute('aria-expanded',String(expanded));details.textContent=expanded?'Recolher ▴':'Detalhes ▾';};
