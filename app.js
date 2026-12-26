@@ -649,7 +649,7 @@ async function loadOperationalSummary(){
  const scope=branch?opsBranchName(branch):context?.can_select_branch?'Todas as filiais':'Filiais autorizadas';
  opsSyncFilterUI();
  if(start&&end&&start>end){results.classList.add('hidden');info.textContent='A data inicial não pode ser posterior à final.';throw Error(info.textContent);}
- results.classList.add('hidden');$('ops-detail').classList.add('hidden');opsSetBusy(true);
+ $('ops-detail').classList.add('hidden');opsSetBusy(true);
  info.textContent='Consultando '+scope+' · '+opsDateLabel(start,end)+'…';
  try{
   // Keep the full authorized route set for continuity ancestry; filter only the analysis population.
@@ -659,6 +659,14 @@ async function loadOperationalSummary(){
   const branchStats=opsBranchSummary(data),profileStats=new Map();
   for(const r of data)opsBranchStat(profileStats,r.vehicle_profile||'Sem perfil').routes++;
   const executed=data.filter(r=>r.driver_name&&['CONCLUIDO','CONTINUARROTA'].includes(norm(r.route_status))&&norm(routeDisplayStatus(r))!=='NAOEMBARCOU');
+  // Show confirmed route metrics immediately; dependent metrics remain pending.
+  $('ops-kpis').innerHTML=[['Rotas consultadas',opsFmt(data.length)],['Viagens executadas',opsFmt(executed.length)],['Entregas únicas','…'],['Taxa de conclusão','…'],['Entregas concluídas*','…'],['Insucessos SAC','…'],['Motoristas em execução',opsFmt(new Set(executed.map(r=>norm(r.driver_name))).size)],['KM estimados','…']].map(([label,value])=>'<div class="ops-metric"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>Atualizando indicadores</small></div>').join('');
+  for(const id of ['ops-route-state','ops-status','ops-profiles','ops-client-ranking','ops-drivers'])$(id).textContent='';
+  $('ops-detail').classList.add('hidden');
+  // Hide stale branch comparisons while the selected scope is being recalculated.
+  opsRenderBranchComparison(new Map(),branch,'Consulta em andamento');
+  results.classList.remove('hidden');
+  info.textContent='Rotas carregadas · Calculando entregas e histórico SAC…';
   const allById=new Map(all.map(r=>[String(r.id),r]));
   function rootOf(r){let cur=r;const seen=new Set();while(cur.parent_route_id&&!seen.has(String(cur.id))){seen.add(String(cur.id));const parent=allById.get(String(cur.parent_route_id));if(!parent)break;cur=parent;}return cur;}
   const rootIds=new Set(executed.map(r=>String(rootOf(r).id)));
