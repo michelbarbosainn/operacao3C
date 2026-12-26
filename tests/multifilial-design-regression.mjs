@@ -155,6 +155,31 @@ try {
  await page.locator('#panel-sac .route-compact-filters').evaluate(e=>e.classList.add('sac-filters-expanded'));
  for(const id of ['sac-driver','sac-request-date','sac-profile','sac-status-menu','sac-invoice'])assert.equal(await page.locator('#'+id).isVisible(),true);
  assert.ok(await page.locator('#sac-driver').evaluate(e=>e.getBoundingClientRect().width>document.querySelector('#sac-request-date').getBoundingClientRect().width));
+ // Test the production stylesheet cascade, including Enterprise 8.0.
+ for(const sheet of ['design-v7.css','premium-v71.css','enterprise-v80.css']) {
+   await page.addStyleTag({content:readFileSync(new URL('../'+sheet,import.meta.url),'utf8')});
+ }
+ for(const width of [320,390,440,740,1024,1440]){
+   await page.setViewportSize({width,height:900});
+   for(const panel of ['routes','sac']){
+    await page.evaluate(panel=>{for(const p of document.querySelectorAll('.data-panel'))p.classList.toggle('hidden',p.id!=='panel-'+panel);},panel);
+    const visual=await page.evaluate(({panel,width})=>{
+      const prefix=panel==='routes'?'route':'sac';
+      const root=document.body,style=getComputedStyle(root);
+      const kpis=[...document.querySelectorAll('#innova-top-kpis>.stat')];
+      const rows=[...document.querySelectorAll('#'+prefix+'-table tbody tr')];
+      return {navy:style.getPropertyValue('--v8-navy').trim(),kpis:kpis.map(k=>getComputedStyle(k).borderTopColor),
+       bounds:width>740||rows.every(r=>r.getBoundingClientRect().right<=width+1),
+       actions:width>740||rows.every(r=>{const b=r.querySelector('.route360-link'),g=b.parentElement.getBoundingClientRect(),v=b.getBoundingClientRect();return v.width>=44&&v.height>=44&&v.left>=g.left-1&&v.right<=g.right+1;}),
+       hidden:[...document.querySelectorAll('.data-panel.hidden')].every(p=>getComputedStyle(p).display==='none')};
+    },{panel,width});
+    assert.equal(visual.navy,'#0b2745');
+    assert.equal(visual.kpis[0],'rgb(41, 92, 137)');
+    assert.equal(visual.kpis[1],'rgb(34, 121, 101)');
+    assert.equal(visual.kpis[3],'rgb(152, 96, 27)');
+    assert.ok(visual.bounds&&visual.actions&&visual.hidden,panel+' V8.0 layout '+width);
+   }
+ }
  assert.deepEqual(errors,[]);
  if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,fullPage:true});
  console.log('Multifilial design regression OK: branch selection, permissions, reload lock, color labels, filter access and 8 viewport widths (320–1440px).');
