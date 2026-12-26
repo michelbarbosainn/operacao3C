@@ -2120,12 +2120,30 @@ async function homeOpenAlert(category,filters){
   $('tower-category').value=category;towerShown=25;towerRender();
  }
 }
+// Executive finance: reuse authorized billing calculations; never sum requests with route liabilities.
+function executivePayables(rows){
+ const a={balance:0,overdue:0,future:0,undated:0,unknown:0};
+ for(const r of rows){if(!r.driver||r.groupedSecondary||payNoBoard(r))continue;const st=payRowState(r);if(st.balance==null){a.unknown++;continue;}const d=payDueDate(r.date);a.balance+=st.balance;if(!d)a.undated+=st.balance;else if(d<today())a.overdue+=st.balance;else a.future+=st.balance;}
+ return a;
+}
+function executiveFinanceHtml(rows,all,branch){
+ const sc=managementScope(rows),pct=sc.net>0&&sc.margin!=null?100*sc.margin/sc.net:null;
+ const direct=londrinaDirectGroups(rows,all).filter(x=>x.contribution!=null),dr=direct.reduce((n,x)=>n+x.revenue,0),dm=direct.reduce((n,x)=>n+x.contribution,0);
+ const p=executivePayables(all.filter(r=>!branch||(r.branch||'SUMARE')===branch));
+ const card=(label,value,note)=>'<article class="management-kpi"><span class="management-kpi-label">'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(note)+'</small></article>';
+ const money=managementMoney;
+ return '<section aria-label="Visão financeira executiva"><div class="management-summary-heading"><h2>Visão financeira executiva</h2></div><div class="management-kpi-grid management-kpi-primary" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+(branch==='LONDRINA'?'':card('Margem operacional',pct==null?'—':managementPct(pct),'Após ICMS · '+sc.complete.length+' cálculos completos')+card('Resultado operacional',money(sc.margin),'Cálculos completos'))+(branch!=='SUMARE'&&rows.some(r=>r.branch==='LONDRINA')?card('Margem direta Londrina',dr>0?managementPct(100*dm/dr):'—','Antes de tributos'):'')+card('Saldo em aberto a pagar',money(p.balance),'Fretes · todas as datas · '+p.unknown+' custos pendentes')+card('Vencidos',money(p.overdue),'Vencimento estimado de fretes')+card('A vencer',money(p.future),'Inclui vencimentos de hoje')+(p.undated?card('Sem vencimento',money(p.undated),'Data indisponível'):'')+'</div></section>';
+}
+async function executiveHomeFinance(filters,current){
+ const host=$('home-executive-finance');if(!host||!financeOwner)return;
+ try{await loadBilling(true);if(!current()||!financeOwner)return;const all=managementBillingCache||[];const rows=all.filter(r=>(!filters.branch||(r.branch||'SUMARE')===filters.branch)&&(!filters.start||r.date>=filters.start)&&(!filters.end||r.date<=filters.end));host.innerHTML=executiveFinanceHtml(rows,all,filters.branch);const b=homeNode('button','secondary','Abrir gestão financeira');b.type='button';b.onclick=()=>showTab('management');host.append(b);}catch(e){if(current())host.textContent='Visão financeira indisponível. Atualize para tentar novamente.';}
+}
 async function loadHome(){
  const generation=++homeGeneration,context=coreContext;
  const current=()=>generation===homeGeneration&&context===coreContext&&tab==='home';
  const branch=$('home-branch'),period=$('home-period');
  $('home-greeting').textContent=homeGreeting($('who').textContent,Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())));
- homeShortcutRender();homePreferencesRender();securityScopeRender();homeClear();if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
+ homeShortcutRender();homePreferencesRender();securityScopeRender();homeClear();let financeHost=$('home-executive-finance');if(!financeHost){financeHost=homeNode('div','');financeHost.id='home-executive-finance';$('home-kpis').before(financeHost);}financeHost.replaceChildren();financeHost.hidden=!financeOwner;if(financeOwner)financeHost.textContent='Consultando visão financeira…';if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
  $('home-status').textContent='Consultando rotas autorizadas…';
  try{
   if(!context||(!context.can_select_branch&&!context.branch_code))throw Error('Vínculo de filial não validado.');
@@ -2140,7 +2158,7 @@ async function loadHome(){
   $('home-progress-caption').textContent=m.total?topNum(m.completed)+' de '+topNum(m.total)+' rotas concluídas · não representa entregas individuais':'Nenhuma rota no período.';
   $('home-progress-bar').style.width=(m.completion??0)+'%';
   $('home-kpis').replaceChildren(...homeKpiDefs.map(([key,label,tone])=>{const card=homeNode('div','home-kpi');card.dataset.tone=tone;card.append(homeNode('small','',label),homeNode('strong','',topNum(m[key])));return card;}));
-  homeBranchRender(result,context,filters);
+  homeBranchRender(result,context,filters);if(financeOwner)void executiveHomeFinance(filters,current);
   const alerts=$('home-alerts');alerts.replaceChildren();
   for(const [key,label,tone] of towerCategories){const count=result.counts[key];if(!count)continue;const b=homeNode('button','home-alert');b.type='button';b.dataset.tone=tone;b.append(homeNode('span','',label),homeNode('strong','',topNum(count)),homeNode('span','','›'));b.onclick=()=>homeOpenAlert(key,filters).catch(e=>message(e.message,true));alerts.append(b);}
   if(!alerts.children.length)alerts.append(homeNode('p','','Nenhum alerta identificado neste recorte.'));
@@ -3380,7 +3398,7 @@ function renderManagementSummary(rows,branch,scope,neg){
   const coverage=g.count?`<div class="management-coverage"><div class="management-coverage-track" role="meter" aria-label="Rotas com cálculo completo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${g.coverage.toFixed(1)}" aria-valuetext="${g.complete} de ${g.count} rotas"><i style="width:${g.coverage.toFixed(1)}%"></i></div><span>${count(g.complete)} de ${count(g.count)} com cálculo completo${g.pending?' · '+count(g.pending)+' pendente(s)':''}</span></div>`:'<p class="management-branch-empty">Nenhuma rota no filtro.</p>';
   return `<article class="management-branch-card" data-branch="${esc(g.code)}"><div class="management-branch-head"><h3>${esc(label)}</h3><span>${count(g.count)} rota(s)</span></div>${coverage}<div class="management-branch-grid">${metric('Receita bruta (cálculo completo)',managementMoney(g.revenue))}${metric('Frete, pedágios e adicionais conhecidos',managementMoney(g.cost))}${metric('Margem estimada',managementMoney(g.margin),managementTone(g.margin))}${metric('Margem / receita líquida',percent(g.pct),managementTone(g.pct))}</div>${g.code==='LONDRINA'&&g.count?`<div class="management-branch-preview"><span>Receita em prévia · não contabilizada</span><strong>${esc(managementMoney(g.preview))}</strong></div>`:''}</article>`;
  }).join(''):'';
- $('management-cards').innerHTML=`<section aria-label="Resumo financeiro"><div class="management-summary-heading"><h2>Resumo financeiro</h2><span>${esc(branch?coreBranchName(branch):'Todas as filiais')}</span></div><div class="management-kpi-grid management-kpi-primary">${primary}</div><div class="management-kpi-grid management-kpi-secondary">${secondary}</div>${hasLondrina&&branch?`<div class="management-preview-note"><div><strong>Receita em prévia · Londrina</strong><span>Referência provisória, não contabilizada.</span></div><b>${esc(managementMoney(preview))}</b></div>`:''}<p class="management-method-note">Receita líquida e margem consideram somente cálculos completos. Custos conhecidos incluem rotas com receita pendente. — indica valor indisponível.</p></section>${comparison?`<section class="management-branch-comparison" aria-label="Comparativo por filial"><h2>Comparativo por filial</h2><div class="management-branch-cards">${comparison}</div></section>`:''}${managementMarginTrendHtml(rows)}`;
+ $('management-cards').innerHTML=`${executiveFinanceHtml(rows,managementBillingCache||rows,branch)}<section aria-label="Resumo financeiro"><div class="management-summary-heading"><h2>Resumo financeiro</h2><span>${esc(branch?coreBranchName(branch):'Todas as filiais')}</span></div><div class="management-kpi-grid management-kpi-primary">${primary}</div><div class="management-kpi-grid management-kpi-secondary">${secondary}</div>${hasLondrina&&branch?`<div class="management-preview-note"><div><strong>Receita em prévia · Londrina</strong><span>Referência provisória, não contabilizada.</span></div><b>${esc(managementMoney(preview))}</b></div>`:''}<p class="management-method-note">Receita líquida e margem consideram somente cálculos completos. Custos conhecidos incluem rotas com receita pendente. — indica valor indisponível.</p></section>${comparison?`<section class="management-branch-comparison" aria-label="Comparativo por filial"><h2>Comparativo por filial</h2><div class="management-branch-cards">${comparison}</div></section>`:''}${managementMarginTrendHtml(rows)}`;
 }
 function syncManagementFilters(){
  syncBranchButtons('management');
