@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {branchBreakdown} from '../lib/multifilial-v86.mjs';
+const rows=[{route:{branch_code:'SUMARE'},status:'CONCLUÍDO',reasons:{}},{route:{branch_code:'LONDRINA'},status:'EMPLACAR',reasons:{quality:['x'],unassigned:['y']}},{route:{branch_code:null},status:'PROGRAMADO',reasons:{quality:['x']}},{route:{branch_code:'OTHER'},status:'CONCLUÍDO',reasons:{}}];
+const ctx={can_select_branch:true,branches:[{code:'SUMARE'},{code:'LONDRINA'}]};
+const all=branchBreakdown(rows,ctx);
+assert.equal(all.groups.length,2);
+assert.equal(all.groups[0].completion,100);
+assert.equal(all.groups[1].alerts,1);
+assert.equal(all.unmatched,1);
+assert.equal(branchBreakdown(rows,ctx,'SUMARE').groups.length,1);
+assert.throws(()=>branchBreakdown(rows,ctx,'OTHER'));
+const restricted=branchBreakdown(rows,{can_select_branch:false,branch_code:'SUMARE'});
+assert.equal(restricted.groups.length,1);
+assert.equal(restricted.unmatched,0);
+assert.equal(branchBreakdown([],ctx).groups[0].completion,null);
+assert.equal(branchBreakdown(rows,null),null);
+console.log('V8.6: branch access, route counts, nonduplicated alerts, unknown branch and empty coverage OK');

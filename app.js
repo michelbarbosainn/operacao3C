@@ -1,3 +1,4 @@
+import {branchBreakdown} from './lib/multifilial-v86.mjs?v=8.6.0';
 import {sessionTransition,assuranceLabel} from './lib/security-v85.mjs?v=8.5.0';
 import {sanitizePreferences,moveShortcut,visibleShortcuts} from './lib/preferences-v84.mjs?v=8.4.0';
 import {previousPeriod,financialComparison} from './lib/financial-premium-v83.mjs?v=8.3.0';
@@ -2063,10 +2064,29 @@ function homeShortcutRender(){
   btn.append(homeNode('span','',label));btn.onclick=()=>{if(allowed())source.click();};host.append(btn);
  }
 }
+// V8.6 — every branch card is derived from the same authorized snapshot.
+function branchComparisonRender(host,note,breakdown,onSelect){
+ host.replaceChildren();note.textContent='';
+ if(!breakdown){note.textContent='Dados por filial indisponíveis.';return;}
+ for(const item of breakdown.groups){
+  const card=homeNode('article','branch-v86-card');card.dataset.branch=item.code;
+  card.append(homeNode('h3','',coreBranchName(item.code)),homeNode('strong','',item.completion==null?'—':item.completion.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%'),homeNode('small','','Rotas concluídas no período'));
+  const track=homeNode('div','branch-v86-track');track.setAttribute('aria-hidden','true');const fill=homeNode('i','');fill.style.width=(item.completion??0)+'%';track.append(fill);card.append(track);
+  const metrics=homeNode('div','branch-v86-metrics');
+  for(const [label,value] of [['Rotas',item.total],['Em rota',item.onRoute],['Concluídas',item.completed],['Com alertas',item.alerts]]){const el=homeNode('span','',label);el.append(homeNode('b','',topNum(value)));metrics.append(el);}card.append(metrics);
+  if(onSelect){const b=homeNode('button','secondary','Ver filial');b.type='button';b.onclick=()=>onSelect(item.code);card.append(b);}
+  host.append(card);
+ }
+ note.textContent=breakdown.unmatched?topNum(breakdown.unmatched)+' rota(s) sem filial identificada, não atribuídas aos cards.':'Comparação no mesmo período e escopo. A taxa é por rota, não por entrega.';
+}
+function homeBranchRender(result,context,filters){
+ branchComparisonRender($('home-branch-comparison'),$('home-branch-note'),branchBreakdown(result.entries,context,filters.branch),
+ context.can_select_branch&&!filters.branch?code=>{const el=$('home-branch');if([...el.options].some(o=>o.value===code)){el.value=code;void loadHome();}}:null);
+}
 function homeClear(){
  $('home-progress-value').textContent='—';$('home-progress-caption').textContent='Aguardando consulta.';$('home-progress-bar').style.width='0%';
  $('home-kpis').replaceChildren(...homeKpiDefs.map(([,label,tone])=>{const card=homeNode('div','home-kpi');card.dataset.tone=tone;card.append(homeNode('small','',label),homeNode('strong','','—'));return card;}));
- $('home-alerts').replaceChildren(homeNode('p','','Alertas ainda não consultados.'));
+ $('home-alerts').replaceChildren(homeNode('p','','Alertas ainda não consultados.'));$('home-branch-comparison').replaceChildren();$('home-branch-note').textContent='Aguardando consulta.';
 }
 async function homeOpenAlert(category,filters){
  if(tab!=='home')return;
@@ -2098,11 +2118,12 @@ async function loadHome(){
   $('home-progress-caption').textContent=m.total?topNum(m.completed)+' de '+topNum(m.total)+' rotas concluídas · não representa entregas individuais':'Nenhuma rota no período.';
   $('home-progress-bar').style.width=(m.completion??0)+'%';
   $('home-kpis').replaceChildren(...homeKpiDefs.map(([key,label,tone])=>{const card=homeNode('div','home-kpi');card.dataset.tone=tone;card.append(homeNode('small','',label),homeNode('strong','',topNum(m[key])));return card;}));
+  homeBranchRender(result,context,filters);
   const alerts=$('home-alerts');alerts.replaceChildren();
   for(const [key,label,tone] of towerCategories){const count=result.counts[key];if(!count)continue;const b=homeNode('button','home-alert');b.type='button';b.dataset.tone=tone;b.append(homeNode('span','',label),homeNode('strong','',topNum(count)),homeNode('span','','›'));b.onclick=()=>homeOpenAlert(key,filters).catch(e=>message(e.message,true));alerts.append(b);}
   if(!alerts.children.length)alerts.append(homeNode('p','','Nenhum alerta identificado neste recorte.'));
   $('home-status').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'})+' · '+topNum(m.total)+' rotas'+(m.other?' · '+topNum(m.other)+' em outros estados':'')+' · alertas podem se sobrepor.';
- }catch(e){if(current()){$('home-status').textContent='Consulta indisponível: '+e.message;$('home-progress-caption').textContent='Dados indisponíveis. Atualize para tentar novamente.';$('home-alerts').replaceChildren(homeNode('p','','Alertas indisponíveis.'));}}
+ }catch(e){if(current()){$('home-status').textContent='Consulta indisponível: '+e.message;$('home-progress-caption').textContent='Dados indisponíveis. Atualize para tentar novamente.';$('home-alerts').replaceChildren(homeNode('p','','Alertas indisponíveis.'));$('home-branch-comparison').replaceChildren();$('home-branch-note').textContent='Dados por filial indisponíveis.';}}
  finally{if(current()){$('home-refresh').disabled=false;branch.disabled=!context?.can_select_branch;period.disabled=false;}}
 }
 $('home-refresh').onclick=$('home-branch').onchange=$('home-period').onchange=()=>loadHome();
