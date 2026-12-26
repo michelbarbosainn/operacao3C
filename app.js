@@ -96,12 +96,34 @@ async function refreshMetrics(){const day=$('availability-date').value||today();
 async function showTab(t){const start=performance.now();try{return await showTabMeasured(t);}finally{perfRecord('tab:'+t,start,null);}}
 async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='import-sources'&&coreContext?.role!=='ADMIN'){message('Cadastro de origens restrito à administração.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','driver-catalog','import-sources','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='import-sources')await loadSourceCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+// Compact mobile toolbar labels preserve the complete accessible action names.
+function setProgramToolbarLabel(button,full,compact){
+ const wide=document.createElement('span');wide.className='program-toolbar-wide';wide.textContent=full;
+ const short=document.createElement('span');short.className='program-toolbar-compact';short.textContent=compact;short.setAttribute('aria-hidden','true');
+ button.replaceChildren(wide,short);button.setAttribute('aria-label',full);button.title=full;
+}
+let lastAppliedProgramDates=null;
+function programAppliedDateText(applied,routeDate,requestDate){
+ if(!applied)return {text:'',pending:false};
+ const dateLabel=v=>v?String(v).split('-').reverse().join('/'):'Todas as datas';
+ const count=Number(applied.count).toLocaleString('pt-BR');
+ const pending=routeDate!==applied.routeDate||requestDate!==applied.requestDate;
+ const text=count+' '+(Number(applied.count)===1?'rota':'rotas')+' · '+dateLabel(applied.routeDate)+(applied.requestDate?' · solicitação '+dateLabel(applied.requestDate):'')+(pending?' · Data alterada. Pesquise para atualizar.':'');
+ return {text,pending};
+}
+function renderProgramAppliedDateInfo(){
+ const info=$('route-filter-info');if(!info||!lastAppliedProgramDates)return;
+ const next=programAppliedDateText(lastAppliedProgramDates,$('route-date').value,$('route-request-date').value);
+ info.textContent=next.text;info.classList.toggle('route-filter-pending',next.pending);
+}
 const programPanel=document.querySelector('#panel-routes');
 if(programPanel){
  const filters=programPanel.querySelector('.route-compact-filters');
- const toggle=document.createElement('button');toggle.type='button';toggle.className='program-mobile-toggle secondary';toggle.textContent='Filtros adicionais';toggle.setAttribute('aria-expanded','false');
+ setProgramToolbarLabel($('program-pdf'),'Baixar PDF da programação','PDF');
+ setProgramToolbarLabel($('londrina-sync-btn'),'Sincronizar Londrina','Sincronizar');
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='program-mobile-toggle secondary';setProgramToolbarLabel(toggle,'Filtros adicionais','Filtros');toggle.setAttribute('aria-expanded','false');filters.id='program-route-filters';toggle.setAttribute('aria-controls','program-route-filters');
  programPanel.querySelector('.head .row').append(toggle);
- toggle.onclick=()=>{const expanded=filters.classList.toggle('program-filters-expanded');toggle.setAttribute('aria-expanded',String(expanded));toggle.textContent=expanded?'Recolher filtros':'Filtros adicionais';};
+ toggle.onclick=()=>{const expanded=filters.classList.toggle('program-filters-expanded');toggle.setAttribute('aria-expanded',String(expanded));setProgramToolbarLabel(toggle,expanded?'Recolher filtros':'Filtros adicionais',expanded?'Recolher':'Filtros');};
 }
 const sacFilters=document.querySelector('#panel-sac .route-compact-filters');
 if(sacFilters){const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-filter-toggle secondary';toggle.textContent='Filtros adicionais ▾';toggle.setAttribute('aria-expanded','false');document.querySelector('#panel-sac .gm-sac-actions').append(toggle);toggle.onclick=()=>{const open=sacFilters.classList.toggle('sac-filters-expanded');toggle.textContent=open?'Recolher filtros ▴':'Filtros adicionais ▾';toggle.setAttribute('aria-expanded',String(open));};}
@@ -112,9 +134,9 @@ for(const id of ['route-date','route-request-date']){
  const display=document.createElement('span');display.className='program-date-display';display.setAttribute('aria-hidden','true');
  input.before(wrap);wrap.append(input,display);
  const sync=()=>{display.textContent=input.value?input.value.split('-').reverse().join('/'):'DD/MM/AAAA';};
- input.addEventListener('input',sync);input.addEventListener('change',sync);
+ input.addEventListener('input',()=>{sync();renderProgramAppliedDateInfo();});input.addEventListener('change',()=>{sync();renderProgramAppliedDateInfo();});
  const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
- Object.defineProperty(input,'value',{configurable:true,get(){return descriptor.get.call(this);},set(v){descriptor.set.call(this,v);sync();}});
+ Object.defineProperty(input,'value',{configurable:true,get(){return descriptor.get.call(this);},set(v){descriptor.set.call(this,v);sync();renderProgramAppliedDateInfo();}});
  sync();
 }
 const sacDateInput=$('sac-date');
@@ -128,7 +150,32 @@ if(sacDateInput){
 const sideToggle=$('sidebar-toggle'),cadToggle=$('cadastros-toggle'),cadMenu=$('cadastros-submenu');
 sideToggle.onclick=()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');sideToggle.title=collapsed?'Expandir menu':'Recolher menu';sideToggle.querySelector('span').textContent=collapsed?'Expandir menu':'Recolher menu';};
 $('tolls-nav').onclick=()=>message('Cadastro de pedágios: módulo ainda não disponível nesta versão.');
-cadToggle.onclick=()=>{if(document.body.classList.contains('sidebar-collapsed'))document.body.classList.remove('sidebar-collapsed');const isHidden=cadMenu.classList.toggle('hidden');cadToggle.setAttribute('aria-expanded',String(!isHidden));};
+const mobileViewport=window.matchMedia('(max-width:740px)');
+cadToggle.onclick=()=>{if(!mobileViewport.matches&&document.body.classList.contains('sidebar-collapsed'))document.body.classList.remove('sidebar-collapsed');const isHidden=cadMenu.classList.toggle('hidden');cadToggle.setAttribute('aria-expanded',String(!isHidden));};
+
+// Mobile navigation uses the existing authorized navigation, not a duplicate menu.
+const mobileMenuToggle=$('mobile-menu-toggle'),mobileMenuBackdrop=$('mobile-menu-backdrop'),mobileSidebar=$('main-sidebar'),mobileShell=document.querySelector('.shell');
+function setMobileNavigation(open,restoreFocus=true){
+ const active=Boolean(open&&mobileViewport.matches&&!$('main').classList.contains('hidden'));
+ document.body.classList.toggle('mobile-nav-open',active);
+ mobileMenuToggle.setAttribute('aria-expanded',String(active));
+ mobileMenuToggle.setAttribute('aria-label',active?'Fechar menu de navegação':'Abrir menu de navegação');
+ mobileMenuToggle.querySelector('.mobile-menu-glyph').textContent=active?'×':'☰';
+ mobileShell.inert=active;
+ if(active){
+  const target=mobileSidebar.querySelector('.sidebar-nav button.active:not(.hidden):not(:disabled)')||mobileSidebar.querySelector('.sidebar-nav button:not(.hidden):not(:disabled)');
+  target?.focus();
+ }else if(restoreFocus&&mobileViewport.matches)mobileMenuToggle.focus();
+}
+mobileMenuToggle.onclick=()=>setMobileNavigation(!document.body.classList.contains('mobile-nav-open'));
+mobileMenuBackdrop.onclick=()=>setMobileNavigation(false);
+mobileSidebar.addEventListener('click',event=>{
+ if(!document.body.classList.contains('mobile-nav-open'))return;
+ const button=event.target.closest('button');if(button?.matches('[data-tab], #people-nav, #tolls-nav'))setMobileNavigation(false);
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('mobile-nav-open')){event.preventDefault();setMobileNavigation(false);}});
+const resetMobileNavigation=()=>{if(!mobileViewport.matches)setMobileNavigation(false,false);};
+if(mobileViewport.addEventListener)mobileViewport.addEventListener('change',resetMobileNavigation);else mobileViewport.addListener(resetMobileNavigation);
 
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>showTab(b.dataset.go));
 $('availability-date').value=today();
@@ -158,7 +205,7 @@ async function loadLondrinaSyncStatus(){
  if(coreContext?.role!=='ADMIN')return;
  try{const s=await rpc('pcd_core_londrina_sync_status');const last=s.last_run;const at=last?.finished_at?new Date(last.finished_at).toLocaleString('pt-BR'):null;const label=s.scheduled?'Automática a cada 6h':'Automação pausada';$('londrina-sync-info').textContent=label+' · '+(last&&!last.finished_at?'Sincronizando':at?'Última: '+at+(last?.ok?' · OK':' · revisar'):'Sem execução registrada')+' · '+Number(s.pending||0)+' plano(s) aguardando aprovação';}catch(e){$('londrina-sync-info').textContent='Status da sincronização indisponível';}
 }
-$('londrina-sync-btn').onclick=async()=>{if(coreContext?.role!=='ADMIN')return;const b=$('londrina-sync-btn');b.disabled=true;b.textContent='Sincronizando…';try{const {data,error}=await db.functions.invoke('innova-londrina-mail',{body:{}});if(error||!data)throw Error(error?.message||'Sincronização não confirmada');message('Londrina: '+Number(data.imported||0)+' lote(s) verificado(s), '+Number(data.divergences||0)+' divergência(s), '+Number(data.errors||0)+' erro(s).');await loadLondrinaSyncStatus();await loadRoutes('routes');}catch(e){message(e.message,true);await loadLondrinaSyncStatus();}finally{b.textContent='Sincronizar Londrina';b.disabled=false;}};
+$('londrina-sync-btn').onclick=async()=>{if(coreContext?.role!=='ADMIN')return;const b=$('londrina-sync-btn');b.disabled=true;b.textContent='Sincronizando…';try{const {data,error}=await db.functions.invoke('innova-londrina-mail',{body:{}});if(error||!data)throw Error(error?.message||'Sincronização não confirmada');message('Londrina: '+Number(data.imported||0)+' lote(s) verificado(s), '+Number(data.divergences||0)+' divergência(s), '+Number(data.errors||0)+' erro(s).');await loadLondrinaSyncStatus();await loadRoutes('routes');}catch(e){message(e.message,true);await loadLondrinaSyncStatus();}finally{setProgramToolbarLabel(b,'Sincronizar Londrina','Sincronizar');b.disabled=false;}};
 function queryBranch(prefix){return coreContext?.can_select_branch?($(prefix+'-branch').value||null):null;}
 for(const p of ['route','sac'])$(p+'-branch').onchange=async()=>{
  const t=p==='route'?'routes':'sac', select=$(p+'-branch');
@@ -192,7 +239,9 @@ function routeBranchIdentity(row,card,code,desktopLabel=true){
  if(!code)return;
  row.dataset.branch=code;
  const makeLabel=cls=>{const label=document.createElement('span');label.className='branch-label '+cls;label.textContent=coreBranchName(code);return label;};
- card.prepend(makeLabel('branch-label-mobile'));
+ const mobileLabel=makeLabel('branch-label-mobile');
+ const head=card.querySelector('.program-mobile-head,.sac-native-head');
+ if(head)head.prepend(mobileLabel);else card.prepend(mobileLabel);
  if(desktopLabel)row.firstElementChild.append(makeLabel('branch-label-desktop'));
 }
 
@@ -202,7 +251,8 @@ function renderBranchButtons(prefix){
  const old=wrap.querySelector('.branch-switch');if(old)old.remove();
  if(wrap.classList.contains('hidden'))return;
  const group=document.createElement('div');group.className='branch-switch';group.setAttribute('role','group');group.setAttribute('aria-label',select.getAttribute('aria-label')||'Filial');
- for(const option of select.options){
+ const branchOrder=value=>({'':0,SUMARE:1,LONDRINA:2}[value]??3);
+ for(const option of Array.from(select.options).sort((a,b)=>branchOrder(a.value)-branchOrder(b.value))){
   const button=document.createElement('button');button.type='button';button.className='branch-option';button.dataset.value=option.value;
   button.textContent=option.value?coreBranchName(option.value):'Todas';
   if(option.value&&!['SUMARE','LONDRINA'].includes(option.value))button.textContent=option.textContent;
@@ -593,17 +643,90 @@ function sacRouteMatchesInvoice(route,invoice){
 
  // Rotas verificadas aguardando liberação: consulta gerencial, fora de totais e de quaisquer mutações.
 
+ // Read-only decision support: exact plan + original loading date; never treat missing/zero tariff as revenue.
+ let londrinaDecisionGeneration=0;
+ const londrinaDecisionMoney=value=>value==null?'—':Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ const londrinaDecisionDate=value=>String(value||'').slice(0,10);
+ function londrinaPositiveTariff(value){const n=value==null||String(value).trim()===''?NaN:Number(value);return Number.isFinite(n)&&n>0?Math.round(n*100):null;}
+ function buildLondrinaRevenueReview(members,preview,reportedRevenue){
+  const valid=preview?.financial_posting===false&&Array.isArray(preview.rows);
+  const rows=members.map(member=>{
+   const plan=String(member.plan),date=londrinaDecisionDate(member.loading_on||member.loading_date);
+   const matches=valid&&date?preview.rows.filter(t=>String(t.plan_number)===plan&&londrinaDecisionDate(t.loading_date)===date):[];
+   const t=matches.length===1?matches[0]:null;
+   const cents=t?.status==='PREVIA_CALCULADA'?londrinaPositiveTariff(t.tariff_reference):null;
+   const issue=cents!==null?'':!valid?'Consulta indisponível':matches.length>1?'Referência duplicada':!t?'Referência não localizada':t.status==='REVISAR_FAIXA'?'Faixa divergente':'Tarifa ou município pendente';
+   return {plan,date,city:member.city||t?.route_name||'',profile:t?.profile||null,mode:t?.mode||null,band:t?.band??null,deliveries:t?.deliveries??null,tariffSource:t?.tariff_source??null,cents,issue,owner:member.owner===true};
+  });
+  const known=rows.filter(row=>row.cents!==null);
+  const subtotal=known.reduce((sum,row)=>sum+row.cents,0);
+  const total=rows.length>0&&known.length===rows.length?subtotal:null;
+  const reported=reportedRevenue===undefined?undefined:londrinaPositiveTariff(reportedRevenue);
+  const consistent=reported===undefined||total===reported;
+  return {rows,version:valid?preview.version:null,total,subtotal,pending:rows.length-known.length,consistent,revenue:total!==null&&consistent?total/100:null};
+ }
+ async function loadLondrinaRevenueReview(members,reportedRevenue){
+  let preview=null;
+  try{preview=await rpc('pcd_core_londrina_tariff_preview',members.length===1?{p_plan:String(members[0].plan)}:{});}catch(e){console.warn('Receita preliminar de Londrina indisponível:',e.message);}
+  return buildLondrinaRevenueReview(members,preview,reportedRevenue);
+ }
+ function londrinaReviewMembers(route,group,data){
+  const plan=String(route.plan_number),date=route.loading_date||route.loading_on;
+  if(!data.group_id)return [{plan,loading_on:date,city:route.city||route.route_name,owner:true}];
+  const expected=(data.group_plans||[]).map(String);
+  const actual=(group?.members||[]).map(m=>({plan:String(m.plan),loading_on:m.loading_on||m.loading_date,city:m.city,owner:Number(m.route_id)===Number(group.owner_route_id)}));
+  if(group?.group_id===data.group_id&&expected.length>0&&new Set(expected).size===expected.length&&actual.length===expected.length&&actual.every(m=>expected.includes(m.plan)&&m.loading_on)&&new Set(actual.map(m=>m.plan)).size===actual.length)return actual;
+  // With an unverified group, show the requested members but do not guess original dates.
+  return expected.map(p=>({plan:p,loading_on:null,owner:p===plan}));
+ }
+ function renderLondrinaRevenueReview(review){
+  const money=londrinaDecisionMoney;
+  const rows=review.rows.map(row=>{
+   const attributes=[row.city,row.mode,row.profile,row.band==null?'':'Faixa '+row.band,row.deliveries==null?'':row.deliveries+' '+(Number(row.deliveries)===1?'entrega':'entregas')].filter(Boolean).join(' · ');
+   return '<div class="londrina-revenue-row"><div><strong>'+esc(row.plan)+'</strong>'+(row.owner&&review.rows.length>1?'<small class="londrina-revenue-owner">Principal</small>':'')+'<span class="londrina-revenue-meta">'+esc(attributes||'Detalhes tarifários indisponíveis')+'</span>'+(row.tariffSource==='FIORINO_FRACIONADO'?'<span class="londrina-revenue-source">Receita: tabela FIORINO fracionado</span>':'')+'</div><div class="londrina-revenue-value'+(row.cents===null?' is-pending':'')+'">'+(row.cents===null?'<strong>—</strong><small>'+esc(row.issue)+'</small>':'<strong>'+esc(money(row.cents/100))+'</strong>')+'</div></div>';
+  }).join('');
+  const total=review.total===null?'—':money(review.total/100);
+  let notice='';
+  if(review.pending)notice='<p class="londrina-revenue-warning">Receita não confirmada em '+review.pending+' de '+review.rows.length+' plano(s). '+(review.subtotal>0?'Subtotal identificado: '+esc(money(review.subtotal/100))+'. ':'')+'A margem do conjunto permanece pendente.</p>';
+  if(!review.consistent&&!review.pending)notice='<p class="londrina-revenue-warning">A soma tarifária não coincide com a receita da negociação. Revise a referência antes de utilizar a margem.</p>';
+  if(!review.rows.length)notice='<p class="londrina-revenue-warning">Não foi possível identificar os planos do grupo. Receita e margem pendentes.</p>';
+  return '<section class="londrina-revenue-review" aria-label="Receita pela tabela de fretes"><div class="londrina-revenue-heading"><h3>Receita pela tabela de fretes</h3>'+(review.version?'<small>'+esc(review.version)+'</small>':'')+'</div>'+rows+'<div class="londrina-revenue-total"><span>Receita preliminar '+(review.rows.length>1?'combinada':'do plano')+'</span><strong>'+esc(total)+'</strong></div>'+notice+'</section>';
+ }
+ function londrinaDecisionMetrics(revenue,freight,extra,toll,target){
+  const cents=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?Math.round(v*100):null;
+  const r=cents(revenue),f=cents(freight),a=cents(extra),t=cents(toll);
+  const cost=f!==null&&a!==null&&t!==null?f+a+t:null;
+  const contribution=r!==null&&r>0&&cost!==null?r-cost:null;
+  const margin=contribution===null?null:contribution/r*100;
+  const goal=typeof target==='number'&&Number.isFinite(target)&&target>=0&&target<=100?target:null;
+  const ceiling=r!==null&&r>0&&a!==null&&t!==null&&goal!==null?Math.floor(r*(1-goal/100)+1e-8)-a-t:null;
+  const tone=margin===null?'pending':margin<0?'negative':margin===0||(goal!==null&&margin<goal)?'caution':'positive';
+  return {cost:cost===null?null:cost/100,contribution:contribution===null?null:contribution/100,margin,ceiling:ceiling===null?null:ceiling/100,tone};
+ }
+ function renderLondrinaDecisionMetrics(metrics){
+  const money=londrinaDecisionMoney,pct=metrics.margin===null?'—':metrics.margin.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+  const status=metrics.tone==='pending'?'Pendente':metrics.tone==='negative'?'Margem negativa':metrics.tone==='caution'?'Atenção à margem':'Margem positiva';
+  return '<div class="londrina-decision-kpis"><div><span>Custo direto</span><strong>'+esc(money(metrics.cost))+'</strong></div><div><span>Contribuição direta</span><strong>'+esc(money(metrics.contribution))+'</strong></div><div class="londrina-margin is-'+metrics.tone+'"><span>Margem direta</span><strong>'+esc(pct)+'</strong><small>'+status+'</small></div></div>'+(metrics.ceiling===null?'':'<p class="londrina-decision-ceiling">'+(metrics.ceiling<0?'Meta inviável com os adicionais e o pedágio informados.':'Frete agregado máximo para a meta: <strong>'+esc(money(metrics.ceiling))+'</strong>')+'</p>');
+ }
  async function openLondrinaGroup(route){
   if(!financeOwner||!route.id)throw Error('Selecione uma rota operacional de Londrina.');
+  const ctx=coreContext,generation=++londrinaDecisionGeneration;
   const data=await rpc('pcd_core_londrina_group_context',{p_route_id:Number(route.id)});
+  if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;
   if(data.group_id){
    const owner=(data.members||[]).find(m=>Number(m.route_id)===Number(data.owner_route_id));
-   const rows=(data.members||[]).map(m=>'<li>'+esc(m.plan)+' · '+esc(m.city||'')+(Number(m.route_id)===Number(data.owner_route_id)?' — <b>Plano principal</b>':' — Frete vinculado')+'</li>').join('');
-   modal('Frete combinado · Londrina',String(data.driver||'')+' · '+brDate(data.date),'<p class="note">Um custo para todos os planos; cada plano mantém receita e notas fiscais individuais.</p><ul>'+rows+'</ul><div class="row"><button type="button" class="secondary" id="group-negotiate">Negociar frete do grupo</button></div>'+(data.locked?'<p class="note">Agrupamento bloqueado por pagamento ou solicitação.</p>':'<p class="note">Desfazer o grupo cancela sua negociação para novos pagamentos e preserva o histórico.</p>'),async()=>{
+   const members=(data.members||[]).map(m=>({...m,owner:Number(m.route_id)===Number(data.owner_route_id)}));
+   let saved=null;
+   if(owner)try{const result=await rpc('pcd_core_londrina_negotiation',{p_plan:String(owner.plan),p_loading_date:londrinaDecisionDate(owner.loading_on)});if(result?.financial_posting===false&&result.group_id===data.group_id)saved=result;}catch(e){console.warn('Negociação do grupo indisponível:',e.message);}
+   const review=await loadLondrinaRevenueReview(members,saved?saved.revenue:undefined);
+   if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;
+   const amount=v=>v==null||String(v).trim()===''?null:Number(v);
+   const metrics=londrinaDecisionMetrics(review.revenue,amount(saved?.freight),amount(saved?.complement),amount(saved?.toll),null);
+   modal('Frete combinado · Londrina',String(data.driver||'')+' · '+brDate(data.date),'<div class="londrina-decision"><p class="londrina-decision-caption">Receita individual por plano; um único custo para o grupo.</p>'+renderLondrinaRevenueReview(review)+renderLondrinaDecisionMetrics(metrics)+(saved?.freight!=null?'<p class="londrina-decision-caption">Frete agregado '+esc(londrinaDecisionMoney(saved.freight))+' · Adicionais '+esc(londrinaDecisionMoney(saved.complement))+' · Pedágio '+esc(londrinaDecisionMoney(saved.toll))+'</p>':'<p class="londrina-decision-caption">Sem custo de negociação disponível para simular.</p>')+'<p class="londrina-decision-caption">Estimativa direta, antes de tributos e despesas administrativas.</p><div class="row"><button type="button" class="secondary" id="group-negotiate">Negociar frete do grupo</button></div></div>'+(data.locked?'<p class="note">Agrupamento bloqueado por pagamento ou solicitação.</p>':'<p class="note">Desfazer o grupo cancela sua negociação para novos pagamentos e preserva o histórico.</p>'),async()=>{
     if(!confirm('Desfazer o agrupamento? O frete combinado deixará de ser utilizado.'))throw Error('Operação cancelada.');
     await rpc('pcd_core_londrina_group_remove',{p_group_id:data.group_id});billingSnapshot=null;
    });
-   if(owner)$('group-negotiate').onclick=()=>openLondrinaNegotiation({id:owner.route_id,plan_number:owner.plan,loading_on:owner.loading_on,route_date:owner.route_date},true).catch(e=>message(e.message,true));
+   if(owner)$('group-negotiate').onclick=()=>openLondrinaNegotiation({id:owner.route_id,plan_number:owner.plan,loading_on:owner.loading_on,route_date:owner.route_date,city:owner.city},true,data).catch(e=>message(e.message,true));else $('group-negotiate').disabled=true;
    $('modal-save').textContent='Desfazer agrupamento';if(data.locked)$('modal-save').classList.add('hidden');
    return;
   }
@@ -617,24 +740,28 @@ function sacRouteMatchesInvoice(route,invoice){
    await rpc('pcd_core_londrina_group_create',{p_owner:Number(route.id),p_members:ids});billingSnapshot=null;
   });$('modal-save').textContent='Combinar fretes';if(!eligible)$('modal-save').classList.add('hidden');
  }
- async function openLondrinaNegotiation(route,ownerSelected=false){
+ async function openLondrinaNegotiation(route,ownerSelected=false,groupContext=null){
   if(!financeOwner||!['ADMIN','GESTAO'].includes(coreContext?.role))throw Error('Acesso financeiro restrito');
-  if(route.id&&!ownerSelected){const group=await rpc('pcd_core_londrina_group_context',{p_route_id:Number(route.id)});if(group.group_id&&Number(group.owner_route_id)!==Number(route.id))return openLondrinaGroup(route);}
+  const ctx=coreContext,generation=++londrinaDecisionGeneration;
+  if(route.id&&!ownerSelected){groupContext=await rpc('pcd_core_londrina_group_context',{p_route_id:Number(route.id)});if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;if(groupContext.group_id&&Number(groupContext.owner_route_id)!==Number(route.id))return openLondrinaGroup(route);}
   const args={p_plan:String(route.plan_number),p_loading_date:String(route.loading_date||route.loading_on).slice(0,10)};
-  const ctx=coreContext;
   const data=await rpc('pcd_core_londrina_negotiation',args);
-  if(coreContext!==ctx||!financeOwner||data?.financial_posting!==false)return;
+  if(coreContext!==ctx||!financeOwner||data?.financial_posting!==false||generation!==londrinaDecisionGeneration)return;
+  const review=await loadLondrinaRevenueReview(londrinaReviewMembers(route,groupContext,data),data.revenue);
+  if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;
   const operational=data.operational===true;
   const fmt=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const value=v=>v==null?'':String(v);
   const cities=data.cities||[];
-  const html=(data.group_id?'<p><b>Frete combinado:</b> '+esc((data.group_plans||[]).join(' + '))+'</p>':'')+'<p class="note">'+(operational?'Negociação operacional: o frete agregado, adicional e pedágio salvo compõem o custo a pagar após a escala. A receita é apenas preliminar; ICMS e margem fiscal ficam pendentes. Não é um pagamento automático.':'Rascunho gerencial: não autoriza frete, adiantamento, pagamento nem contabilização. A receita é provisória.')+' A contribuição considera apenas custos diretos, sem tributos e despesas administrativas.</p>'+
-   '<div class="filters"><div><label>Receita preliminar '+(data.group_id?'combinada':'do plano')+'</label><strong>'+esc(fmt(data.revenue))+'</strong></div><div><label for="neg-freight">Frete agregado (R$)</label><input id="neg-freight" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.freight))+'"></div><div><label for="neg-extra">Adicionais (R$)</label><input id="neg-extra" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.complement))+'"></div></div>'+
+  const html='<div class="londrina-decision">'+(data.group_id?'<p class="londrina-decision-caption"><strong>Frete combinado:</strong> '+esc((data.group_plans||[]).join(' + '))+'</p>':'')+
+   renderLondrinaRevenueReview(review)+
+   '<div id="neg-result" role="status" aria-live="polite" aria-atomic="true"></div>'+
+   '<div class="londrina-neg-inputs"><div><label for="neg-freight">Frete agregado (R$)</label><input id="neg-freight" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.freight))+'"></div><div><label for="neg-extra">Adicionais (R$)</label><input id="neg-extra" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.complement))+'"></div></div>'+
    '<label for="neg-reason">Justificativa dos adicionais</label><input id="neg-reason" maxlength="500" value="'+esc(data.reason||'')+'">'+
    '<label for="neg-city">Município de referência do pedágio (destinos do plano)</label><select id="neg-city"><option value="">Selecionar município</option>'+cities.map(c=>'<option value="'+esc(c.ibge)+'"'+(c.ibge===data.toll_ibge?' selected':'')+'>'+esc(c.city)+'</option>').join('')+'</select>'+
    '<p id="neg-toll" role="status"></p><div id="neg-register" class="hidden"><label for="neg-toll-amount">Cadastrar pedágio no catálogo Londrina (R$)</label><div class="row"><input id="neg-toll-amount" type="number" min="0" max="100000" step="0.01" inputmode="decimal"><button class="secondary" type="button" id="neg-toll-save">Cadastrar</button></div></div>'+
    '<label for="neg-target">Margem direta desejada (%) · simulação opcional</label><input id="neg-target" type="number" min="0" max="100" step="0.1" placeholder="Ex.: 20">'+
-   '<div id="neg-result" class="note" role="status"></div>';
+   '<p class="londrina-decision-caption">'+(operational?'Salvar registra o custo negociado; não realiza pagamento automático.':'Rascunho gerencial: não autoriza pagamentos nem contabilização.')+' Receita e margem diretas são preliminares, sem ICMS, demais tributos ou despesas administrativas.</p></div>';
   modal('Negociação de frete · Londrina','Plano '+route.plan_number+' · '+brDate(route.route_date||route.loading_date||route.loading_on),html,async()=>{
    if(coreContext!==ctx||!financeOwner)throw Error('Sessão alterada');
    const f=readMoney('neg-freight'),a=readMoney('neg-extra');
@@ -651,11 +778,8 @@ function sacRouteMatchesInvoice(route,invoice){
    const c=selectedCity(),t=c?.toll==null?null:Number(c.toll);
    $('neg-toll').textContent=t===null?(c?'Pedágio ainda não cadastrado — custo total e margem pendentes.':'Selecione o município de referência do pedágio.'):'Pedágio cadastrado: '+fmt(t);
    $('neg-register').classList.toggle('hidden',!c||t!==null||coreContext?.role!=='ADMIN');
-   const f=readMoney('neg-freight'),a=readMoney('neg-extra'),target=readMoney('neg-target'),revenue=data.revenue==null?null:Number(data.revenue);
-   const lines=[];
-   if(f!==null&&a!==null&&t!==null){const cost=f+a+t;lines.push('Custo direto: '+fmt(cost));if(revenue!==null&&revenue>0){lines.push('Contribuição direta estimada: '+fmt(revenue-cost)+' ('+((revenue-cost)/revenue*100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%)');}}
-   if(target!==null&&a!==null&&t!==null&&revenue!==null&&revenue>0){const ceiling=revenue*(1-target/100)-a-t;lines.push(ceiling>=0?'Frete agregado máximo para esta meta: '+fmt(ceiling):'Meta inviável com os adicionais e pedágio informados.');}
-   $('neg-result').textContent=lines.join(' · ')||'Informe os custos para simular a contribuição direta.';
+   const f=readMoney('neg-freight'),a=readMoney('neg-extra'),target=readMoney('neg-target');
+   $('neg-result').innerHTML=renderLondrinaDecisionMetrics(londrinaDecisionMetrics(review.revenue,f,a,t,target));
   }
   for(const id of ['neg-freight','neg-extra','neg-target','neg-city'])$(id).addEventListener('input',redraw);
   $('neg-toll-save').onclick=async()=>{
@@ -750,7 +874,7 @@ async function loadRoutes(which){
  const prefix=which==='sac'?'sac':'route';
  const search=$(prefix+'-search').value.trim();
  const profileFilter=$(prefix+'-profile')?.value||'';
- let a,data;
+ let a,data,appliedProgramDates=null;
  if(which==='routes'){
   const routeDate=$('route-date').value,requestDate=$('route-request-date').value,driver=norm($('route-driver').value);
   const all=await v13FetchAll(search,queryBranch('route'),routeDate);
@@ -758,7 +882,7 @@ async function loadRoutes(which){
   const filtered=all.filter(r=>(!routeDate||String(r.route_date||'').slice(0,10)===routeDate)&&(!requestDate||String(r.request_date||'').slice(0,10)===requestDate)&&(!profileFilter||norm(r.vehicle_profile)===norm(profileFilter))&&(!selectedStatuses.length||selectedStatuses.includes(routeDisplayStatus(r)))&&(!driver||norm(r.driver_name).includes(driver)));
   totals.routes=filtered.length;v13Filtered=sortRouteRows(filtered);v13RenderSummary(filtered);
   a={total:filtered.length};data=v13Filtered.slice(pages.routes*50,(pages.routes+1)*50);
-  $('route-filter-info').textContent=filtered.length.toLocaleString('pt-BR')+' rotas nos filtros';
+  appliedProgramDates={routeDate,requestDate,count:filtered.length};
  }else{
   // V13.25: filtrar o conjunto inteiro ANTES da paginação (evita páginas vazias e totais incorretos).
   const routeDate=$('sac-date').value,requestDate=$('sac-request-date').value,driver=norm($('sac-driver').value);
@@ -797,6 +921,7 @@ async function loadRoutes(which){
  if(which==='routes')window.innovaVisibleLoadedIds=loadedIds;
  if(which==='routes')window.innovaVisibleProgramRows=data.map(r=>({...r}));
  target.innerHTML=table(headers,data.map(r=>which==='routes'?[r.plan_number,routeComplement(r),brDate(r.route_date),brDate(r.loading_on),r.loading_time||'—',r.city,r.gross_weight,r.merchandise_value,r.delivery_count,r.vehicle_profile,r.driver_name,r.plate,routeDisplayStatus(r),'',r.gm_status]:[r.plan_number,r.complement,brDate(r.request_date),brDate(r.route_date),brDate(r.loading_on),r.loading_time||'—',r.city,r.vehicle_profile,r.gross_weight,r.delivery_count,r.merchandise_value,r.driver_name,r.plate,routeDisplayStatus(r),r.gm_status,'—']));
+ if(which==='routes'&&appliedProgramDates){lastAppliedProgramDates=appliedProgramDates;renderProgramAppliedDateInfo();}
  closeComplementPopup();
  if(which==='routes'){
   target.querySelectorAll('thead th').forEach((th,i)=>{th.classList.add('route-sortable');th.tabIndex=0;th.setAttribute('role','button');th.title='Ordenar por esta coluna';const arrow=document.createElement('span');arrow.className='route-sort-arrow';arrow.textContent=routeSort.index===i?(routeSort.dir===-1?' ▼':' ▲'):' ↕';th.append(arrow);const change=()=>{routeSort={index:i,dir:routeSort.index===i?-routeSort.dir:-1};pages.routes=0;loadRoutes('routes').catch(e=>message(e.message,true));};th.onclick=change;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();change();}};});
@@ -921,9 +1046,24 @@ async function loadRoutes(which){
    const name=make('program-mobile-driver',r.driver_name||'Motorista não informado');
    const meta=make('program-mobile-meta',[r.city||'—',r.gross_weight==null?'— kg':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg',r.delivery_count==null?'Entregas não informadas':r.delivery_count+' '+(Number(r.delivery_count)===1?'entrega':'entregas'),r.plate||'—'].join(' · '));
    const foot=make('program-mobile-footer',''),mobileStatus=make('program-mobile-status',status);mobileStatus.dataset.status=status;foot.append(mobileStatus);
-   const action=document.createElement('button');action.type='button';action.className='program-action-primary';action.textContent='Editar escala';action.disabled=edit.disabled;action.onclick=()=>{tr.classList.add('program-expanded');edit.click();};
-   const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('program-expanded');details.textContent=expanded?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(expanded));};
-   foot.append(action,details);if(r.branch_code==='LONDRINA'&&financeOwner&&r.parent_route_id==null){const negotiate=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Negociar frete';b.onclick=()=>openLondrinaNegotiation(r).catch(e=>message(e.message,true));return b;};const combine=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Combinar planos';b.onclick=()=>openLondrinaGroup(r).catch(e=>message(e.message,true));return b;};foot.append(negotiate(),combine());driverCell.append(document.createElement('br'),negotiate(),combine());}card.append(head,name,meta,foot);tr.children[0].append(card);routeBranchIdentity(tr,card,r.branch_code);
+   const action=document.createElement('button');action.type='button';action.className='program-action-primary';setProgramToolbarLabel(action,'Editar escala','Escala');action.disabled=edit.disabled;
+   const details=document.createElement('button');details.type='button';details.className='program-action-details secondary';
+   const setExpanded=expanded=>{tr.classList.toggle('program-expanded',expanded);details.textContent=expanded?'Recolher':'Detalhes';details.setAttribute('aria-expanded',String(expanded));};
+   setExpanded(false);details.onclick=()=>setExpanded(!tr.classList.contains('program-expanded'));action.onclick=()=>{setExpanded(true);edit.click();};
+   foot.append(action,details);card.append(head,name,meta,foot);
+   if(r.branch_code==='LONDRINA'&&financeOwner&&r.parent_route_id==null){
+    const negotiate=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Negociar frete';b.onclick=()=>openLondrinaNegotiation(r).catch(e=>message(e.message,true));return b;};
+    const combine=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Combinar planos';b.onclick=()=>openLondrinaGroup(r).catch(e=>message(e.message,true));return b;};
+    const more=document.createElement('button');more.type='button';more.className='program-action-more secondary';more.textContent='Mais';more.setAttribute('aria-label','Mais ações do plano '+(r.plan_number||''));
+    const extras=make('program-mobile-extra-actions hidden','');extras.id='program-extra-actions-'+r.id;extras.append(negotiate(),combine());
+    more.setAttribute('aria-controls',extras.id);more.setAttribute('aria-expanded','false');
+    more.onclick=()=>{const open=extras.classList.toggle('hidden')===false;more.textContent=open?'Menos':'Mais';more.setAttribute('aria-expanded',String(open));};
+    foot.append(more);card.append(extras);
+    const br=document.createElement('br'),desktopNegotiate=negotiate(),desktopCombine=combine();
+    for(const el of [br,desktopNegotiate,desktopCombine])el.classList.add('program-finance-desktop');
+    driverCell.append(br,desktopNegotiate,desktopCombine);
+   }
+   tr.children[0].append(card);routeBranchIdentity(tr,card,r.branch_code);
 
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];
@@ -2790,7 +2930,7 @@ $('finance-refresh').onclick=()=>loadFinanceParams().catch(e=>message(e.message,
 
 // Plano de embarque - PDF de todas as rotas filtradas na programação.
 async function exportProgramPDF(){
- const btn=$('program-pdf');const old=btn.textContent;btn.disabled=true;btn.textContent='Gerando PDF...';
+ const btn=$('program-pdf');btn.disabled=true;setProgramToolbarLabel(btn,'Gerando PDF...','Gerando…');
  try{
   const items=[...v13Filtered];if(!items.length)throw Error('Nenhuma rota para exportar com os filtros selecionados.');
   for(let i=0;i<items.length;i+=100){const states=await rpc('pcd_v10_loading_states',{p_route_ids:items.slice(i,i+100).map(r=>Number(r.id))});for(const st of states||[])if(st.is_loaded)v13Loaded.add(Number(st.route_id));}
@@ -2819,7 +2959,7 @@ async function exportProgramPDF(){
    didDrawPage:()=>{const page=doc.internal.getCurrentPageInfo().pageNumber;if(page>1)head();doc.setFontSize(7);doc.setTextColor(...muted);doc.text('INNOVA  ·  Plano de embarque  ·  Página '+page,287,202,{align:'right'});}
   });
   const name='INNOVA_PLANO_EMBARQUE_'+($('route-date').value||today()).replace(/\//g,'-')+'.pdf';doc.save(name);
- }catch(e){message(e.message,true);}finally{btn.disabled=false;btn.textContent=old;}
+ }catch(e){message(e.message,true);}finally{btn.disabled=false;setProgramToolbarLabel(btn,'Baixar PDF da programação','PDF');}
 }
 $('program-pdf').onclick=exportProgramPDF;
 
