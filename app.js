@@ -1,3 +1,4 @@
+import {route360Evidence, uniqueEvidence as route360Unique} from './lib/route360-v74.mjs?v=7.4.0';
 import {categories as towerCategories, scopedRoutes as towerScope, analyzeRoutes as towerAnalyze, searchEntries as towerSearch, routeTotals as towerTotals} from './lib/control-tower-v73.mjs?v=7.3.0';
 import {buildPaymentPdf} from './lib/quitacao-pdf.mjs';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
@@ -1148,7 +1149,7 @@ async function loadRoutes(which){
    const footer=make('sac-native-footer','');const state=make('sac-native-status',routeDisplayStatus(r));state.dataset.status=routeDisplayStatus(r);
    const open=document.createElement('button');open.type='button';open.className='sac-native-open';open.textContent='Abrir SAC';open.onclick=()=>openPlanInvoices(r);
    const details=document.createElement('button');details.type='button';details.className='sac-native-details';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('sac-expanded');details.setAttribute('aria-expanded',String(expanded));details.textContent=expanded?'Recolher ▴':'Detalhes ▾';};
-   footer.append(state,open,details);card.append(head,driver,meta);if(r.sac_carryover)card.append(make('sac-carryover-mobile','Remanescente · '+brDate(r.route_date)));card.append(footer);tr.children[0].append(card);tr.classList.add('sac-native-row');routeBranchIdentity(tr,card,r.branch_code);
+   footer.append(state,open,details);card.append(head,driver,meta);if(r.sac_carryover)card.append(make('sac-carryover-mobile','Remanescente · '+brDate(r.route_date)));card.append(footer,route360Button(r));tr.children[0].append(card);tr.classList.add('sac-native-row');routeBranchIdentity(tr,card,r.branch_code);
   }
   const dateCell=tr.children[which==='routes'?2:3],dateButton=document.createElement('button');dateButton.className='driver-inline';dateButton.textContent=brDate(r.route_date);dateButton.title='Reprogramar com justificativa';dateButton.disabled=!r.is_active;dateButton.onclick=()=>openReschedule(r);dateCell.textContent='';dateCell.append(dateButton);
   const statusCell=tr.children[which==='routes'?12:13],pill=document.createElement('span'),status=routeDisplayStatus(r);pill.className='route-pill '+(status==='PROGRAMADO'?'programmed':status==='EMPLACAR'?'toassign':status==='NÃO EMBARCOU'?'notboarded':'other');pill.textContent=status;statusCell.textContent='';statusCell.append(pill);
@@ -1204,7 +1205,7 @@ async function loadRoutes(which){
    cityLink.textContent=r.city||'Consultar cidades';
    cityLink.title='Consultar cidades do roteiro, distâncias e faixas contratuais';
    cityLink.onclick=()=>openProgrammingCities(r);
-   cityCell.textContent='';cityCell.append(cityLink);
+   cityCell.textContent='';cityCell.append(cityLink,route360Button(r));
   }
   if(which==='routes'){
    const loadedCell=tr.children[13];loadedCell.textContent='';
@@ -1240,7 +1241,7 @@ async function loadRoutes(which){
     for(const el of [br,desktopNegotiate,desktopCombine])el.classList.add('program-finance-desktop');
     driverCell.append(br,desktopNegotiate,desktopCombine);
    }
-   tr.children[0].append(card);routeBranchIdentity(tr,card,r.branch_code);
+   card.append(route360Button(r));tr.children[0].append(card);routeBranchIdentity(tr,card,r.branch_code);
 
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];
@@ -2010,7 +2011,7 @@ function towerRender(){
   const labels=towerCategories.filter(([key])=>reasons[key]).map(([,label])=>label);
   const details=[['Data',date?brDate(date):'—'],['Motorista',r.driver_name],['Placa',r.plate],['Perfil',r.vehicle_profile],['Entregas',r.delivery_count],['GreenMile',r.gm_status]];
   card.innerHTML=`<summary><strong>${esc(r.plan_number||'Plano não informado')} · ${esc(r.city||'Cidade não informada')}</strong><span class="tower-sub">${esc(coreBranchName(r.branch_code))} · ${esc(status)}${labels.length?' · '+esc(labels.join(' / ')):''}</span></summary><div class="tower-details"><div class="tower-detail-grid">${details.map(([label,value])=>`<div><small>${esc(label)}</small>${esc(value??'—')}</div>`).join('')}</div><ul>${Object.values(reasons).flat().map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul><div class="row"></div></div>`;
-  if(r.plan_number){const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent='Notas e ocorrências do plano';btn.onclick=()=>openPlanInvoices(r).catch(e=>message(e.message,true));card.querySelector('.row').append(btn);}
+  if(r.plan_number){const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent='Notas e ocorrências do plano';btn.onclick=()=>openPlanInvoices(r).catch(e=>message(e.message,true));card.querySelector('.row').append(btn,route360Button(r));}
   host.append(card);
  }
  $('tower-more').classList.toggle('hidden',base.length<=towerShown);
@@ -2023,6 +2024,46 @@ $('tower-more').onclick=()=>{towerShown+=25;towerRender();};
 $('tower-occurrences').onclick=()=>showTab('occurrences');
 $('tower-protocols').onclick=()=>showTab('protocols');
 $('tower-finance').onclick=()=>showTab('billing');
+
+// V7.4 — route evidence is read-only, using the same authorized record and RPCs.
+let route360Generation=0;
+function route360Button(r){const b=document.createElement('button');b.type='button';b.className='route360-link';b.textContent='Visão 360°';b.setAttribute('aria-label','Visão 360° do plano '+(r.plan_number||''));b.onclick=()=>openRoute360(r);return b;}
+async function openRoute360(r){
+ const generation=++route360Generation,context=coreContext,sourceTab=tab;
+ if(!context||!r?.id){message('Rota ou filial não validada.',true);return;}
+ if(!context.can_select_branch&&r.branch_code!==context.branch_code){message('Rota fora do vínculo de filial.',true);return;}
+ const value=v=>v==null||v===''?'—':String(v);
+ const status=routeDisplayStatus(r),fields=[['Filial',coreBranchName(r.branch_code)],['Cidade',r.city],['Data da rota',r.route_date?brDate(r.route_date):null],['Motorista',r.driver_name],['Placa',r.plate],['Perfil',r.vehicle_profile],['Entregas previstas',r.delivery_count],['Peso (kg)',r.gross_weight],['GreenMile',r.gm_status]];
+ modal('Visão 360° da rota','Plano '+value(r.plan_number),`<div class="route360-grid">${fields.map(([label,v])=>`<div><small>${esc(label)}</small><strong>${esc(value(v))}</strong></div>`).join('')}</div><div data-route360-generation="${generation}"><h3>Registros do ciclo operacional</h3><p id="route360-info" role="status">Consultando fontes autorizadas…</p><ol class="route360-timeline" id="route360-timeline"></ol><div class="route360-actions" id="route360-actions"></div><p class="muted">Registros atuais, não uma trilha cronológica de eventos. Nota vinculada não comprova entrega; carregamento não comprova embarque. Acesse os módulos de origem para protocolos e fechamento financeiro.</p></div>`,()=>{});
+ $('modal-save').classList.add('hidden');
+ const actions=$('route360-actions'),add=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.onclick=fn;actions.append(b);};
+ const close=()=>$('modalbg').classList.add('hidden');
+ if(r.plan_number){add('Notas e SAC',()=>{close();void openPlanInvoices(r);});add('Cidades e distâncias',()=>{close();void openProgrammingCities(r);});}
+ add('Canhotos',()=>{close();void showTab('protocols');});
+ if(financeOwner)add('Faturamento',()=>{close();void showTab('billing');});
+ const isCurrent=()=>generation===route360Generation&&context===coreContext&&tab===sourceTab&&!$('modalbg').classList.contains('hidden')&&document.querySelector('[data-route360-generation="'+generation+'"]');
+ const loadingPromise=rpc('pcd_v10_loading_states',{p_route_ids:[Number(r.id)]});
+ const infoPromise=(async()=>{
+  const operational=operationalInvoiceNumbers(r.plan_number);
+  const byNF=operational.length?await invoicesForOperationalRoute(r):null;
+  const plans=byNF?byNF.originalPlans:linkedOccurrencePlans(r).filter(Boolean);
+  if(!plans.length)return {invoiceCount:null,occurrences:null};
+  const [invoices,occurrences]=await Promise.allSettled([
+   byNF?Promise.resolve([byNF.invoices]):Promise.all(plans.map(p=>rpc('pcd_v8_plan_invoices',{p_plan:p}))),
+   Promise.all(plans.map(p=>rpc('pcd_v9_list_occurrences',{p_plan:p})))
+  ]);
+  const invoiceCount=invoices.status==='fulfilled'&&invoices.value.every(Array.isArray)&&invoices.value.flat().every(x=>x?.id!=null)?route360Unique(invoices.value.flat(),x=>x.id).length:null;
+  const occs=occurrences.status==='fulfilled'&&occurrences.value.every(Array.isArray)&&occurrences.value.flat().every(x=>x?.id!=null)?route360Unique(occurrences.value.flat(),x=>x.id):null;
+  return {invoiceCount,occurrences:occs===null?null:{total:occs.length,open:occs.filter(o=>!['ENCERRADA','CANCELADA'].includes(o.status)).length}};
+ })();
+ const [loading,info]=await Promise.allSettled([loadingPromise,infoPromise]);
+ if(!isCurrent())return;
+ const row=loading.status==='fulfilled'&&Array.isArray(loading.value)?loading.value.find(x=>Number(x.route_id)===Number(r.id)):null;
+ const loaded=typeof row?.is_loaded==='boolean'?row.is_loaded:null;
+ const evidence=route360Evidence(r,status,loaded,info.status==='fulfilled'?info.value.invoiceCount:null,info.status==='fulfilled'?info.value.occurrences:null);
+ $('route360-timeline').innerHTML=evidence.map(e=>`<li data-state="${e.state}"><strong>${esc(e.label)}</strong><small>${esc(e.detail)}</small></li>`).join('');
+ $('route360-info').textContent='Consulta concluída · fontes indisponíveis são sinalizadas.';
+}
 
 init().catch(e=>{console.error('Falha na inicialização do INNOVA PCD:',e);message('Falha na inicialização: '+(e?.message||String(e)),true);});
 
