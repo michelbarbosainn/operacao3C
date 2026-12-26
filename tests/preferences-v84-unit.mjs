@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {sanitizePreferences,moveShortcut,visibleShortcuts} from '../lib/preferences-v84.mjs';
+assert.equal(sanitizePreferences(null).start,'home');
+assert.deepEqual(sanitizePreferences({shortcuts:['billing','routes','routes','invalid'],start:'billing',period:'invalid'}),{shortcuts:['billing','routes'],start:'home',period:'today'});
+assert.deepEqual(visibleShortcuts({shortcuts:['billing','routes','sac']},['routes','sac']),['routes','sac']);
+assert.deepEqual(moveShortcut(['routes','sac','billing'],'billing',-1),['routes','billing','sac']);
+assert.deepEqual(moveShortcut(['routes','sac'],'routes',-1),['routes','sac']);
+assert.deepEqual(sanitizePreferences({shortcuts:[]}).shortcuts,[]);
+const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const code=app.slice(app.indexOf('// V8.4 — device-local'),app.indexOf('// V8.1 — read-only'));
+assert.match(code,/innova.home.v84.'\+String\(userId\)/);
+assert.match(code,/source&&!source.hidden&&!source.disabled&&!source.classList.contains\('hidden'\)/);
+assert.match(code,/homeSourceAllowed\(\$\('main-sidebar'\).querySelector/);
+assert.doesNotMatch(code,/rpc\(|\.insert\(|\.update\(|\.delete\(|\.upsert\(/);
+assert.match(code,/armazenamento local indisponível/);
+console.log('V8.4: defensive preferences, per-user storage, authorized shortcuts, ordering, session fallback OK');

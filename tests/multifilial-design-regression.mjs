@@ -190,15 +190,18 @@ try {
    const el=document.querySelector(sel);el.classList.add('hidden');el.disabled=true;
   }
  });
- const homeStart=source.indexOf('// V8.1 — read-only'),homeEnd=source.indexOf('// V7.3 — separate');
+ const homeStart=source.indexOf('// V8.4 — device-local'),homeEnd=source.indexOf('// V7.3 — separate');
  const pureHome=readFileSync(new URL('../lib/home-v81.mjs',import.meta.url),'utf8').replaceAll('export function','function');
  const pureTower=readFileSync(new URL('../lib/control-tower-v73.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
  const pureNotify=readFileSync(new URL('../lib/notifications-v82.mjs',import.meta.url),'utf8').replaceAll('export function','function');
+ const purePrefs=readFileSync(new URL('../lib/preferences-v84.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
+ await page.addStyleTag({content:readFileSync(new URL('../preferences-v84.css',import.meta.url),'utf8')});
  await page.addScriptTag({content:`(()=>{
   const $=id=>document.getElementById(id);
   const {homePeriod,homeMetrics,homeGreeting}=(()=>{${pureHome};return {homePeriod,homeMetrics,homeGreeting};})();
   const {towerScope,towerAnalyze,towerCategories}=(()=>{${pureTower};return {towerScope:scopedRoutes,towerAnalyze:analyzeRoutes,towerCategories:categories};})();
   ${pureNotify}
+  ${purePrefs}
   const coreBranchName=code=>code;
   const today=()=> '2026-12-26',routeDisplayStatus=r=>r.route_status,topNum=n=>String(n),opsDateLabel=(a,b)=>a+' — '+b,brDate=v=>v;
   const route360Button=()=>{const b=document.createElement('button');b.textContent='Visão 360°';return b;};
@@ -219,6 +222,14 @@ try {
  assert.equal(await page.locator('#home-kpis .home-kpi').first().locator('strong').textContent(),'2');
  assert.equal(await page.locator('#home-branch').isDisabled(),true);
  assert.equal(await page.locator('#home-shortcuts .home-shortcut').filter({hasText:'Faturamento'}).count(),0);
+ await page.locator('.home-prefs summary').click();
+ assert.equal(await page.locator('#home-pref-shortcuts .home-pref-row').filter({hasText:'Faturamento'}).count(),0);
+ await page.locator('#home-pref-shortcuts .home-pref-row').filter({hasText:'Rotas'}).locator('input').uncheck();
+ assert.equal(await page.locator('#home-shortcuts .home-shortcut').filter({hasText:'Rotas'}).count(),0);
+ await page.locator('#home-pref-shortcuts .home-pref-row').filter({hasText:'Rotas'}).locator('input').check();
+ assert.equal(await page.locator('#home-shortcuts .home-shortcut').filter({hasText:'Rotas'}).count(),1);
+ await page.locator('.home-prefs summary').click();
+
  assert.equal(await page.locator('#home-alerts .home-alert').filter({hasText:'A emplacar'}).count(),1);
  for(const width of [320,390,440,740,1024,1440]){
   await page.setViewportSize({width,height:900});
