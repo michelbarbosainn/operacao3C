@@ -1,0 +1,12 @@
+.route360-link{font-size:12px!important;background:#eef3f8!important;color:#264d70!important;border:1px solid #d5e1ed!important;padding:7px 10px!important;min-height:36px;white-space:nowrap}
+.route360-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.route360-grid div{border:1px solid #d8e2ec;border-radius:8px;padding:10px;overflow-wrap:anywhere;min-width:0}
+.route360-grid small{display:block;color:#526c83}
+.route360-timeline{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.route360-timeline li{border-left:3px solid #a1afbd;background:#f4f7fa;padding:10px;border-radius:6px;overflow-wrap:anywhere}
+.route360-timeline li[data-state=registered]{border-color:#24836b}
+.route360-timeline li[data-state=attention],.route360-timeline li[data-state=pending]{border-color:#cd8b2b}
+.route360-timeline li[data-state=current]{border-color:#26649a}
+.route360-timeline small{display:block;margin-top:4px;color:#536c82}
+.route360-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:740px){.route360-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.route360-link{min-height:44px}.route360-actions button{flex:1 1 120px}}
