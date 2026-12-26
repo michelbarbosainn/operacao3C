@@ -10,13 +10,15 @@ const ctx={esc:v=>String(v??'').replace(/[<>&"]/g,'?'),today:()=> '2027-01-01',d
 const api=vm.runInNewContext(code+'\n({managementPeriodBounds,managementMarginTrend,managementMarginTrendHtml,syncManagementPeriod,setSelected:p=>managementSelectedPeriod=p})',ctx);
 const j=x=>JSON.parse(JSON.stringify(x));
 assert.deepEqual(j(api.managementPeriodBounds('today','2026-12-25')),['2026-12-25','2026-12-25']);
-assert.deepEqual(j(api.managementPeriodBounds('month','2026-12-25')),['2026-12-01','2026-12-25']);
+assert.deepEqual(j(api.managementPeriodBounds('month','2026-12-25')),['2026-12-01','2026-12-31']);
 assert.deepEqual(j(api.managementPeriodBounds('previous','2027-01-01')),['2026-12-01','2026-12-31']);
 assert.deepEqual(j(api.managementPeriodBounds('previous','2028-03-01')),['2028-02-01','2028-02-29']);
 assert.deepEqual(j(api.managementPeriodBounds('all','2026-12-25')),['','']);
 assert.equal(api.managementPeriodBounds('unknown','2026-12-25'),null);
 inputs['management-from'].value=inputs['management-to'].value='2027-01-01';
-api.syncManagementPeriod();assert.deepEqual(buttons.filter(b=>b['aria-pressed']==='true').map(b=>b.dataset.period),['month']);
+api.syncManagementPeriod();assert.deepEqual(buttons.filter(b=>b['aria-pressed']==='true').map(b=>b.dataset.period),['today']);
+inputs['management-to'].value='2027-01-31';api.syncManagementPeriod();assert.deepEqual(buttons.filter(b=>b['aria-pressed']==='true').map(b=>b.dataset.period),['month']);
+inputs['management-to'].value='2027-01-01';
 api.setSelected('today');api.syncManagementPeriod();assert.deepEqual(buttons.filter(b=>b['aria-pressed']==='true').map(b=>b.dataset.period),['today']);
 inputs['management-from'].value='2026-12-05';api.syncManagementPeriod();assert.equal(buttons.filter(b=>b['aria-pressed']==='true').length,0);
 const complete=(date,margin)=>({date,branch:'SUMARE',revenue:1000,icms:100,total:600,margin});
