@@ -207,11 +207,11 @@ $('availability-date').value=today();
 async function loadCoreContext(){
  coreContext=null;
  $('core-source-nav').classList.add('hidden');$('core-source-nav').disabled=true;
- for(const id of ['route','sac'])$(id+'-branch-wrap').classList.add('hidden');
+ for(const id of ['route','sac','ops'])$(id+'-branch-wrap').classList.add('hidden');
  const c=await rpc('pcd_core_context');coreContext=c;
  $('londrina-sync-btn').classList.toggle('hidden',c.role!=='ADMIN');$('londrina-sync-info').classList.toggle('hidden',c.role!=='ADMIN');if(c.role==='ADMIN')void loadLondrinaSyncStatus();
  $('core-source-nav').classList.toggle('hidden',c.role!=='ADMIN');$('core-source-nav').disabled=c.role!=='ADMIN';
- for(const id of ['route','sac']){
+ for(const id of ['route','sac','ops']){
   coreBranchOptions($(id+'-branch'),c.branches||[],!!c.can_select_branch);
   if(!c.can_select_branch)$(id+'-branch').value=c.branch_code||'';
   $(id+'-branch-wrap').classList.toggle('hidden',!c.can_select_branch);
@@ -474,33 +474,122 @@ window.addEventListener('resize',closeComplementPopup);
 const routeSortFields=[r=>r.plan_number,r=>routeComplement(r),r=>r.route_date,r=>r.loading_on,r=>r.loading_time,r=>r.city,r=>r.gross_weight,r=>r.merchandise_value,r=>r.delivery_count,r=>r.vehicle_profile,r=>r.driver_name,r=>r.plate,r=>routeDisplayStatus(r),r=>v13Loaded.has(Number(r.id))?1:0,r=>r.gm_status];
 function sortRouteRows(rows){if(routeSort.index===null)return rows;const key=routeSortFields[routeSort.index];return rows.sort((a,b)=>{const x=key(a),y=key(b);const numeric=[6,7,8,13].includes(routeSort.index);const cmp=numeric?(Number(x||0)-Number(y||0)):String(x??'').localeCompare(String(y??''),'pt-BR',{numeric:true,sensitivity:'base'});return (cmp||String(a.plan_number).localeCompare(String(b.plan_number),'pt-BR',{numeric:true}))*routeSort.dir;});}
 // V18: painel analítico exploratório. Consultas somente leitura; não é avaliação disciplinar.
-let opsSort={key:'completed',dir:-1},opsRows=[],opsDetailRows=[];
+let opsSort={key:'completed',dir:-1},opsRows=[],opsDetailRows=[],opsBusy=false,opsLastApplied=null,opsPeriodInitialized=false,opsSelectedPeriod=null;
 const opsColumns=[['name','Motorista'],['routes','Rotas'],['deliveries','Entregas únicas'],['completed','Concluídas*'],['rate','Conclusão'],['weight','Peso base (kg)'],['occurrences','Insucessos SAC'],['km','KM estimados']];
 const opsFmt=n=>Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
+const opsBranchCode=r=>String(r.branch_code||'');
+const opsBranchName=code=>code?coreBranchName(code):'Sem filial informada';
+function opsPeriodBounds(key,now){
+ if(key==='today')return [now,now];
+ if(key==='month')return [now.slice(0,7)+'-01',now];
+ if(key==='all')return ['',''];
+ if(key==='week'){const d=new Date(now+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-6);return [d.toISOString().slice(0,10),now];}
+ return null;
+}
+function opsCurrentFilters(){
+ return {start:$('ops-date-start').value,end:$('ops-date-end').value,profile:norm($('ops-profile').value),driver:norm($('ops-driver').value),branch:queryBranch('ops')||(!coreContext?.can_select_branch?coreContext?.branch_code||null:null)};
+}
+function opsDateLabel(start,end){
+ return start&&end?brDate(start)+' a '+brDate(end):start?'Desde '+brDate(start):end?'Até '+brDate(end):'Todas as datas';
+}
+function opsSyncFilterUI(){
+ const current=opsCurrentFilters(),now=today();
+ const buttons=[...document.querySelectorAll('#panel-operational-summary [data-ops-period]')];
+ const matches=buttons.filter(b=>{const p=opsPeriodBounds(b.dataset.opsPeriod,now);return !!p&&current.start===p[0]&&current.end===p[1];}).map(b=>b.dataset.opsPeriod);
+ opsSelectedPeriod=matches.includes(opsSelectedPeriod)?opsSelectedPeriod:matches.includes('month')?'month':matches[0]||null;
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.opsPeriod===opsSelectedPeriod));
+ for(const id of ['ops-date-start','ops-date-end']){
+  const input=$(id),display=input.parentElement.querySelector('.ops-date-display');
+  if(display)display.textContent=input.value?brDate(input.value):'DD/MM/AAAA';
+ }
+ const pending=opsLastApplied&&Object.keys(current).some(k=>current[k]!==opsLastApplied[k]);
+ $('ops-draft-info').textContent=pending?'Filtros alterados. Aplique para atualizar os indicadores.':'';
+ syncBranchButtons('ops');
+}
+function opsSetBusy(busy){
+ opsBusy=busy;
+ for(const id of ['ops-branch','ops-date-start','ops-date-end','ops-profile','ops-driver','ops-filter','ops-refresh'])$(id).disabled=busy;
+ for(const b of document.querySelectorAll('#panel-operational-summary [data-ops-period]'))b.disabled=busy;
+ $('ops-results').setAttribute('aria-busy',String(busy));syncBranchButtons('ops');
+}
+function opsSortDrivers(rows,key,dir){
+ return [...rows].sort((a,b)=>{
+  const x=key==='km'&&!a.kmCovered?null:a[key],y=key==='km'&&!b.kmCovered?null:b[key];
+  if(x==null||y==null)return x==null&&y==null?a.name.localeCompare(b.name,'pt-BR'):x==null?1:-1;
+  const c=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt-BR',{numeric:true,sensitivity:'base'});
+  return c*dir||a.name.localeCompare(b.name,'pt-BR');
+ });
+}
+function opsRate(completed,deliveries){
+ return completed==null||!deliveries?null:100*completed/deliveries;
+}
+function opsEstimatedKm(route,cities,distByCity){
+ // The legacy distance table belongs to Sumaré; never reuse it across origins.
+ if(opsBranchCode(route)!=='SUMARE')return null;
+ const valid=cities.map(c=>distByCity.get(c)).filter(v=>Number.isFinite(v)&&v>0);
+ return valid.length?2*Math.max(...valid):null;
+}
+function opsBranchStat(map,code){
+ if(!map.has(code))map.set(code,{code,routes:0,executed:0,deliveries:0,completed:0,occurrences:0,km:0,kmCovered:0});
+ return map.get(code);
+}
+function opsBranchSummary(data){
+ const map=new Map();for(const r of data)opsBranchStat(map,opsBranchCode(r)).routes++;return map;
+}
+function opsRenderBranchComparison(map,selected,warning){
+ const host=$('ops-branch-comparison');
+ const cards=[...map.values()].sort((a,b)=>({'SUMARE':0,'LONDRINA':1}[a.code]??2)-({'SUMARE':0,'LONDRINA':1}[b.code]??2));
+ if(selected||cards.length<2){host.innerHTML='';return;}
+ const metric=(label,value,tone='')=>`<div class="ops-branch-metric" data-tone="${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+ host.innerHTML=`<section class="ops-comparison" aria-label="Comparativo por filial"><h2>Produtividade por filial</h2><div class="ops-branch-cards">${cards.map(g=>{
+  const rate=warning?null:opsRate(g.completed,g.deliveries);
+  return `<article class="ops-branch-card" data-branch="${esc(g.code)}"><div class="ops-branch-head"><h3>${esc(opsBranchName(g.code))}</h3><span>${opsFmt(g.routes)} rotas</span></div><div class="ops-branch-grid">${metric('Viagens executadas',opsFmt(g.executed))}${metric('Entregas únicas',opsFmt(g.deliveries))}${metric('Concluídas*',warning?'—':opsFmt(g.completed),!warning&&g.completed>0?'positive':'')}${metric('Taxa de conclusão',rate==null?'—':opsFmt(rate)+'%',rate===100?'positive':'')}${metric('Insucessos SAC',warning?'—':opsFmt(g.occurrences),!warning&&g.occurrences?'warning':'')}${metric('KM estimados',g.kmCovered?opsFmt(g.km):'—')}</div><div class="ops-branch-coverage">KM: ${opsFmt(g.kmCovered)} / ${opsFmt(g.executed)} viagens com distância</div></article>`;
+ }).join('')}</div></section>`;
+}
 function opsRenderDrivers(){
- const sorted=[...opsRows].sort((a,b)=>{const x=a[opsSort.key],y=b[opsSort.key];const c=x==null&&y==null?0:x==null?1:y==null?-1:typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),'pt-BR',{numeric:true,sensitivity:'base'});return c*opsSort.dir||a.name.localeCompare(b.name,'pt-BR');});
- const display=(r,k)=>k==='name'?esc(r.name):r[k]===null?'—':k==='rate'?`<span class="ops-rate"><i style="width:${Math.min(100,r.rate||0)}%"></i></span>${opsFmt(r.rate)}%`:k==='km'?r.kmCovered?`${opsFmt(r.km)} <small class="ops-secondary">${r.kmCovered}/${r.routes} rotas</small>`:'—':opsFmt(r[k]);
- $('ops-drivers').innerHTML='<table class="ops-ranking"><thead><tr><th class="ops-rank-number">#</th>'+opsColumns.map(([k,l])=>`<th><button type="button" class="ops-sort" data-ops-sort="${k}">${esc(l)} <span>${opsSort.key===k?(opsSort.dir===-1?'↓':'↑'):'↕'}</span></button></th>`).join('')+'</tr></thead><tbody>'+sorted.map((r,i)=>`<tr><td class="ops-rank-number">${i+1}</td>`+opsColumns.map(([k])=>`<td>${k==='name'?`<button type="button" class="ops-driver-link" data-ops-detail="${esc(r.key)}">${display(r,k)}</button>`:display(r,k)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
- $('ops-drivers').querySelectorAll('[data-ops-sort]').forEach(b=>b.onclick=()=>{const k=b.dataset.opsSort;opsSort={key:k,dir:opsSort.key===k?-opsSort.dir:(k==='name'?1:-1)};opsRenderDrivers();});
- $('ops-drivers').querySelectorAll('[data-ops-detail]').forEach(b=>b.onclick=()=>opsRenderDetail(b.dataset.opsDetail));
+ const sorted=opsSortDrivers(opsRows,opsSort.key,opsSort.dir);
+ const display=(r,k)=>k==='name'?esc(r.name):r[k]===null?'—':k==='rate'?`<span class="ops-rate"><i style="width:${Math.max(0,Math.min(100,r.rate||0))}%"></i></span>${opsFmt(r.rate)}%`:k==='km'?r.kmCovered?`${opsFmt(r.km)} <small class="ops-secondary">${r.kmCovered}/${r.routes} viagens</small>`:'—':opsFmt(r[k]);
+ const branches=r=>[...(r.branches||[])].map(code=>`<span class="ops-branch-badge" data-branch="${esc(code)}">${esc(opsBranchName(code))}</span>`).join('');
+ const host=$('ops-drivers');
+ if(!sorted.length)host.innerHTML='<p class="ops-empty">Nenhuma viagem executada neste recorte.</p>';
+ else host.innerHTML='<table class="ops-ranking"><thead><tr><th class="ops-rank-number">#</th>'+opsColumns.map(([k,l])=>`<th aria-sort="${opsSort.key===k?(opsSort.dir===-1?'descending':'ascending'):'none'}"><button type="button" class="ops-sort" data-ops-sort="${k}">${esc(l)} <span>${opsSort.key===k?(opsSort.dir===-1?'↓':'↑'):'↕'}</span></button></th>`).join('')+'</tr></thead><tbody>'+sorted.map((r,i)=>`<tr class="ops-driver-row"><td class="ops-rank-number">${i+1}</td>`+opsColumns.map(([k,l])=>`<td data-ops-label="${esc(l)}">${k==='name'?`<div class="ops-driver-name"><button type="button" class="ops-driver-link" data-ops-detail="${esc(r.key)}">${display(r,k)}</button><div class="ops-driver-branches">${branches(r)}</div></div>`:display(r,k)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
+ const select=$('ops-sort-select');if(!select.options.length)for(const [k,label] of opsColumns)select.add(new Option(label,k));
+ select.value=opsSort.key;
+ const dir=$('ops-sort-dir');dir.textContent=opsSort.dir===-1?'↓ Decrescente':'↑ Crescente';dir.setAttribute('aria-label',opsSort.dir===-1?'Ordem decrescente; alterar para crescente':'Ordem crescente; alterar para decrescente');
+ select.onchange=()=>{opsSort={key:select.value,dir:select.value==='name'?1:-1};opsRenderDrivers();};
+ dir.onclick=()=>{opsSort.dir*=-1;opsRenderDrivers();};
+ host.querySelectorAll('[data-ops-sort]').forEach(b=>b.onclick=()=>{const k=b.dataset.opsSort;opsSort={key:k,dir:opsSort.key===k?-opsSort.dir:(k==='name'?1:-1)};opsRenderDrivers();});
+ host.querySelectorAll('[data-ops-detail]').forEach(b=>b.onclick=()=>opsRenderDetail(b.dataset.opsDetail));
 }
 function opsRenderDetail(key){
  const r=opsRows.find(x=>x.key===key),box=$('ops-detail');if(!r)return;
  const rows=opsDetailRows.filter(x=>x.driverKey===key).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  box.classList.remove('hidden');
- box.innerHTML=`<div class="ops-detail-head"><div><h3>${esc(r.name)} · rotas do período</h3><p>Viagens executadas e seus dados de origem. Entregas únicas e insucessos são consolidados por família de rotas.</p></div><button type="button" class="secondary" id="ops-detail-close">Fechar</button></div><div class="scroll"><table><thead><tr><th>Data</th><th>Plano</th><th>Status</th><th>Entregas da rota</th><th>Peso (kg)</th><th>Destino</th><th>KM ida e volta</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(brDate(x.date))}</td><td>${esc(x.plan)}</td><td>${esc(x.status)}</td><td>${opsFmt(x.deliveries)}</td><td>${opsFmt(x.weight)}</td><td>${esc(x.city)}</td><td>${x.km==null?'—':opsFmt(x.km)}</td></tr>`).join('')}</tbody></table></div>`;
+ const fields=['Data','Filial','Plano','Status','Entregas da rota','Peso (kg)','Destino','KM ida e volta'];
+ box.innerHTML=`<div class="ops-detail-head"><div><h3>${esc(r.name)} · rotas do período</h3><p>Entregas únicas e insucessos consolidados por família de rotas.</p></div><button type="button" class="secondary" id="ops-detail-close">Fechar</button></div><div class="scroll"><table class="ops-detail-table"><thead><tr>${fields.map(l=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr data-branch="${esc(x.branch)}">${[brDate(x.date),opsBranchName(x.branch),x.plan,x.status,opsFmt(x.deliveries),opsFmt(x.weight),x.city,x.km==null?'—':opsFmt(x.km)].map((v,i)=>`<td data-ops-label="${fields[i]}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
  $('ops-detail-close').onclick=()=>box.classList.add('hidden');box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 async function opsFetchPages(tableName,columns,filter=null){
  const out=[];for(let from=0;from<100000;from+=1000){let q=db.from(tableName).select(columns).range(from,from+999);if(filter)q=filter(q);const {data,error}=await q;if(error)throw Error(tableName+': '+error.message);out.push(...(data||[]));if(!data||data.length<1000)break;}return out;
 }
 async function loadOperationalSummary(){
- const start=$('ops-date-start').value,end=$('ops-date-end').value;
- if(start&&end&&start>end)throw Error('A data inicial não pode ser posterior à final.');
- const profile=norm($('ops-profile').value),driver=norm($('ops-driver').value),info=$('ops-info');info.textContent='Calculando rotas, entregas e ocorrências...';
+ if(opsBusy)return;
+ if(!opsPeriodInitialized){
+  opsPeriodInitialized=true;const p=opsPeriodBounds('month',today());[$('ops-date-start').value,$('ops-date-end').value]=p;
+ }
+ const applied=opsCurrentFilters(),{start,end,profile,driver,branch}=applied,info=$('ops-info'),results=$('ops-results'),context=coreContext;
+ const scope=branch?opsBranchName(branch):context?.can_select_branch?'Todas as filiais':'Filiais autorizadas';
+ opsSyncFilterUI();
+ if(start&&end&&start>end){results.classList.add('hidden');info.textContent='A data inicial não pode ser posterior à final.';throw Error(info.textContent);}
+ results.classList.add('hidden');$('ops-detail').classList.add('hidden');opsSetBusy(true);
+ info.textContent='Consultando '+scope+' · '+opsDateLabel(start,end)+'…';
  try{
+  // Keep the full authorized route set for continuity ancestry; filter only the analysis population.
   const all=await v13FetchAll('');
-  const data=all.filter(r=>(!start||String(r.route_date||'').slice(0,10)>=start)&&(!end||String(r.route_date||'').slice(0,10)<=end)&&(!profile||norm(r.vehicle_profile)===profile)&&(!driver||norm(r.driver_name).includes(driver)));
+  if(coreContext!==context)return;
+  const data=all.filter(r=>(!branch||opsBranchCode(r)===branch)&&(!start||String(r.route_date||'').slice(0,10)>=start)&&(!end||String(r.route_date||'').slice(0,10)<=end)&&(!profile||norm(r.vehicle_profile)===profile)&&(!driver||norm(r.driver_name).includes(driver)));
+  const branchStats=opsBranchSummary(data),profileStats=new Map();
+  for(const r of data)opsBranchStat(profileStats,r.vehicle_profile||'Sem perfil').routes++;
   const executed=data.filter(r=>r.driver_name&&['CONCLUIDO','CONTINUARROTA'].includes(norm(r.route_status))&&norm(routeDisplayStatus(r))!=='NAOEMBARCOU');
   const allById=new Map(all.map(r=>[String(r.id),r]));
   function rootOf(r){let cur=r;const seen=new Set();while(cur.parent_route_id&&!seen.has(String(cur.id))){seen.add(String(cur.id));const parent=allById.get(String(cur.parent_route_id));if(!parent)break;cur=parent;}return cur;}
@@ -568,9 +657,9 @@ async function loadOperationalSummary(){
   }
   const occByPlan=new Map();for(const o of occ){const key=norm(o.plan_number);if(!occByPlan.has(key))occByPlan.set(key,[]);occByPlan.get(key).push(o);}
   // Distâncias já cadastradas na tabela de faixas da operação. Selecionar por cidade, sem estimar geografia inexistente.
-  let distances=[],distanceWarning='';try{distances=await opsFetchPages('pcd_billing_city_rates','city,distance_km');}catch(e){distanceWarning='Distâncias não disponíveis: '+e.message;}
+  let distances=[],distanceWarning='';if(executed.some(r=>opsBranchCode(r)==='SUMARE')){try{distances=await opsFetchPages('pcd_billing_city_rates','city,distance_km');}catch(e){distanceWarning='Distâncias não disponíveis: '+e.message;}}
   const distByCity=new Map();for(const d of distances){const key=norm(d.city),km=Number(d.distance_km);if(key&&Number.isFinite(km)&&km>0&&!distByCity.has(key))distByCity.set(key,km);}
-  const groups=new Map(),clientStats=new Map();opsDetailRows=[];
+  const groups=new Map(),clientStats=new Map(),detailRows=[];
   for(const [rootKey,f] of families){
    const root=f.root,rootPlan=String(root.plan_number||'').trim();const familyPlans=[...new Set([root,...f.routes].map(r=>String(r.plan_number||'').trim()).filter(Boolean))];
    const familyInvoices=[...new Map(familyPlans.flatMap(p=>invoiceByPlan.get(p)||[]).map(i=>[String(i.id),i])).values()];
@@ -586,34 +675,65 @@ async function loadOperationalSummary(){
    const first=[...f.routes].sort((a,b)=>String(a.route_date).localeCompare(String(b.route_date)))[0];
    const firstKey=first.driver_id?'id:'+first.driver_id:'name:'+norm(first.driver_name);
    for(const r of f.routes){
-    const key=r.driver_id?'id:'+r.driver_id:'name:'+norm(r.driver_name);let g=groups.get(key);if(!g){g={key,name:String(r.driver_name).trim(),routes:0,deliveries:0,completed:0,rate:0,weight:0,occurrences:0,km:0,kmCovered:0};groups.set(key,g);}g.routes++;
+    const key=r.driver_id?'id:'+r.driver_id:'name:'+norm(r.driver_name);let g=groups.get(key);if(!g){g={key,name:String(r.driver_name).trim(),routes:0,deliveries:0,completed:0,rate:0,weight:0,occurrences:0,km:0,kmCovered:0,branches:new Set()};groups.set(key,g);}g.routes++;const code=opsBranchCode(r);g.branches.add(code);const branchStat=opsBranchStat(branchStats,code);branchStat.executed++;opsBranchStat(profileStats,r.vehicle_profile||'Sem perfil').executed++;
     // Cada rota: distância do destino mais distante identificado, ida e volta.
     const routeInvoices=invoiceByPlan.get(String(r.plan_number||'').trim())||[];
     const cities=[...routeInvoices.map(i=>norm(i.city)),norm(r.city)].filter(Boolean);
-    const valid=cities.map(c=>distByCity.get(c)).filter(v=>Number.isFinite(v)&&v>0);
-    const km=valid.length?2*Math.max(...valid):null;
-    if(km!=null){g.km+=km;g.kmCovered++;}
-    opsDetailRows.push({driverKey:key,date:r.route_date,plan:r.plan_number,status:r.route_status,deliveries:r.delivery_count,weight:r.gross_weight,city:r.city||routeInvoices.map(i=>i.city).filter(Boolean).join(', '),km});
+    const km=opsEstimatedKm(r,cities,distByCity);
+    if(km!=null){g.km+=km;g.kmCovered++;branchStat.km+=km;branchStat.kmCovered++;}
+    detailRows.push({driverKey:key,branch:code,date:r.route_date,plan:r.plan_number,status:r.route_status,deliveries:r.delivery_count,weight:r.gross_weight,city:r.city||routeInvoices.map(i=>i.city).filter(Boolean).join(', '),km});
    }
    let g=groups.get(firstKey);if(!g)continue;g.deliveries+=expected;if(completed!==null)g.completed+=completed;g.occurrences+=affected;g.weight+=Number(root.gross_weight)||0;
+   const familyBranch=opsBranchStat(branchStats,opsBranchCode(first));familyBranch.deliveries+=expected;if(completed!==null)familyBranch.completed+=completed;familyBranch.occurrences+=affected;
+   const familyProfile=opsBranchStat(profileStats,first.vehicle_profile||'Sem perfil');familyProfile.deliveries+=expected;if(completed!==null)familyProfile.completed+=completed;familyProfile.occurrences+=affected;
    for(const c of customers.values()){
     let stat=clientStats.get(c.code);if(!stat){stat={code:c.code,name:c.name,deliveries:0,occurrences:0};clientStats.set(c.code,stat);}stat.deliveries++;
     if(badCodes.has(c.code))stat.occurrences++;
    }
   }
-  opsRows=[...groups.values()].map(g=>({...g,completed:occurrenceWarning?null:g.completed,occurrences:occurrenceWarning?null:g.occurrences,rate:occurrenceWarning?null:(g.deliveries?100*g.completed/g.deliveries:0)}));opsRenderDrivers();
+  if(coreContext!==context)return;
+  opsDetailRows=detailRows;
+  opsRows=[...groups.values()].map(g=>({...g,completed:occurrenceWarning?null:g.completed,occurrences:occurrenceWarning?null:g.occurrences,rate:occurrenceWarning?null:opsRate(g.completed,g.deliveries)}));opsRenderDrivers();
   $('ops-detail').classList.add('hidden');
   const sums=(key)=>opsRows.reduce((n,r)=>n+(Number(r[key])||0),0);
-  const cards=[['Viagens executadas',opsFmt(executed.length),'Rotas concluídas e continuidades'],['Entregas únicas',opsFmt(sums('deliveries')),'Sem duplicar continuidades'],['Entregas concluídas*',occurrenceWarning?'—':opsFmt(sums('completed')),occurrenceWarning?'Aguardando acesso ao SAC':'Estimativa pela classificação SAC'],['Insucessos SAC',occurrenceWarning?'—':opsFmt(sums('occurrences')),occurrenceWarning?'Aguardando acesso ao SAC':'Devoluções e reentregas encerradas'],['KM estimados',opsFmt(sums('km')),'Cobertura: '+opsFmt(sums('kmCovered'))+'/'+opsFmt(executed.length)+' rotas']];
-  $('ops-kpis').innerHTML=cards.map(([label,value,sub])=>`<div class="ops-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(sub)}</small></div>`).join('');
-  const statuses=new Map(),profiles=new Map();for(const r of data){const st=routeDisplayStatus(r),pf=r.vehicle_profile||'Sem perfil';statuses.set(st,(statuses.get(st)||0)+1);profiles.set(pf,(profiles.get(pf)||0)+1);}
-  $('ops-status').innerHTML=table(['Status','Rotas'],[...statuses].sort((a,b)=>b[1]-a[1]));$('ops-profiles').innerHTML=table(['Perfil','Rotas'],[...profiles].sort((a,b)=>b[1]-a[1]));
+  const totalDeliveries=sums('deliveries'),totalCompleted=occurrenceWarning?null:sums('completed'),rate=opsRate(totalCompleted,totalDeliveries),covered=sums('kmCovered');
+  const cards=[
+   ['Rotas consultadas',opsFmt(data.length),'No recorte selecionado',''],
+   ['Viagens executadas',opsFmt(executed.length),'Concluídas e continuidades',''],
+   ['Entregas únicas',opsFmt(totalDeliveries),'Sem duplicar continuidades',''],
+   ['Taxa de conclusão',rate==null?'—':opsFmt(rate)+'%',occurrenceWarning?'Consulta SAC incompleta':rate==null?'Sem entregas no recorte':'Estimativa gerencial',rate===100?'positive':''],
+   ['Entregas concluídas*',totalCompleted==null?'—':opsFmt(totalCompleted),'Critério gerencial SAC',totalCompleted>0?'positive':''],
+   ['Insucessos SAC',occurrenceWarning?'—':opsFmt(sums('occurrences')),'Devoluções e reentregas encerradas',!occurrenceWarning&&sums('occurrences')?'warning':''],
+   ['Motoristas em execução',opsFmt(opsRows.length),'Nas viagens executadas',''],
+   ['KM estimados',covered?opsFmt(sums('km')):'—','Cobertura: '+opsFmt(covered)+'/'+opsFmt(executed.length)+' viagens','']
+  ];
+  $('ops-kpis').innerHTML=cards.map(([label,value,sub,tone])=>`<div class="ops-metric" data-tone="${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(sub)}</small></div>`).join('');
+  opsRenderBranchComparison(branchStats,branch,occurrenceWarning);
+  const statuses=new Map();for(const r of data){const st=routeDisplayStatus(r);statuses.set(st,(statuses.get(st)||0)+1);}
+  const statusCards=[['PROGRAMADO','Programadas'],['EM ROTA','Em rota'],['EMPLACAR','A emplacar'],['NÃO EMBARCOU','Não embarcaram']];
+  $('ops-route-state').innerHTML=statusCards.map(([status,label])=>`<div data-status="${status}"><span>${label}</span><strong>${opsFmt(statuses.get(status)||0)}</strong></div>`).join('');
+  $('ops-status').innerHTML=table(['Status','Rotas'],[...statuses].sort((a,b)=>b[1]-a[1]));const profileLabels=['Perfil ofertado','Rotas consultadas','Viagens executadas','Entregas únicas','Concluídas*','Conclusão'];
+  const profileRows=[...profileStats.values()].sort((a,b)=>b.executed-a.executed||b.routes-a.routes||a.code.localeCompare(b.code,'pt-BR'));
+  $('ops-profiles').innerHTML=profileRows.length?`<table class="ops-profile-table"><thead><tr>${profileLabels.map(v=>`<th>${v}</th>`).join('')}</tr></thead><tbody>${profileRows.map(g=>{const rate=occurrenceWarning?null:opsRate(g.completed,g.deliveries);return `<tr>${[g.code,opsFmt(g.routes),opsFmt(g.executed),opsFmt(g.deliveries),occurrenceWarning?'—':opsFmt(g.completed),rate==null?'—':opsFmt(rate)+'%'].map((v,i)=>`<td data-ops-label="${profileLabels[i]}">${esc(v)}</td>`).join('')}</tr>`;}).join('')}</tbody></table>`:'<p class="ops-empty">Nenhuma rota neste recorte.</p>';
   const ranked=[...clientStats.values()].filter(x=>x.occurrences).sort((a,b)=>b.occurrences-a.occurrences||a.code.localeCompare(b.code));
-  $('ops-client-ranking').innerHTML=occurrenceWarning?'<p class="muted">Ranking de insucessos temporariamente indisponível: falta permissão de leitura das ocorrências no Supabase.</p>':ranked.length?`<div class="scroll"><table class="ops-client-table"><thead><tr><th>Código</th><th>Cliente</th><th>Entregas identificadas</th><th>Insucessos</th><th>Incidência</th></tr></thead><tbody>${ranked.map(x=>`<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${opsFmt(x.deliveries)}</td><td>${opsFmt(x.occurrences)}</td><td>${opsFmt(x.deliveries?100*x.occurrences/x.deliveries:0)}%</td></tr>`).join('')}</tbody></table></div>`:'Nenhum insucesso encerrado com código de cliente foi identificado nas rotas executadas do período.';
+  $('ops-client-ranking').innerHTML=occurrenceWarning?'<p class="muted">Ranking de insucessos indisponível: consulta SAC incompleta. Atualize os dados para tentar novamente.</p>':ranked.length?`<div class="scroll"><table class="ops-client-table"><thead><tr><th>Código</th><th>Cliente</th><th>Entregas identificadas</th><th>Insucessos</th><th>Incidência</th></tr></thead><tbody>${ranked.map(x=>`<tr><td data-ops-label="Código">${esc(x.code)}</td><td data-ops-label="Cliente">${esc(x.name)}</td><td data-ops-label="Entregas identificadas">${opsFmt(x.deliveries)}</td><td data-ops-label="Insucessos">${opsFmt(x.occurrences)}</td><td data-ops-label="Incidência">${opsFmt(x.deliveries?100*x.occurrences/x.deliveries:0)}%</td></tr>`).join('')}</tbody></table></div>`:'Nenhum insucesso encerrado com código de cliente foi identificado nas rotas executadas do período.';
   topKpiUpdate('operational-summary',[topNum(data.length),topNum(data.filter(r=>norm(r.route_status)==='PROGRAMADO').length),topNum(data.filter(r=>norm(r.route_status)==='EMROTA').length),topNum(executed.length),topNum(data.filter(r=>norm(r.route_status)==='NAOEMBARCOU').length),topNum(sums('deliveries'))]);
-  info.textContent=`${opsFmt(data.length)} rotas consultadas · ${opsFmt(executed.length)} executadas · ${opsFmt(opsRows.length)} motoristas · ${opsFmt(occ.length)} ocorrências SAC consultadas via ${occurrenceSource}${occurrenceWarning?' · '+occurrenceWarning:''}${distanceWarning?' · '+distanceWarning:''}${oc25Diagnostic?' · '+oc25Diagnostic:''}`;
- }catch(e){info.textContent='Não foi possível atualizar o resumo: '+e.message;throw e;}
+  opsLastApplied=applied;
+  info.textContent=`${scope} · ${opsDateLabel(start,end)} · ${opsFmt(data.length)} rotas consultadas${occurrenceWarning?' · '+occurrenceWarning:''}${distanceWarning?' · '+distanceWarning:''}`;
+  // Keep the existing SAC diagnostic in the console rather than the operator's summary.
+  if(oc25Diagnostic)console.info(oc25Diagnostic);
+  results.classList.remove('hidden');opsSyncFilterUI();
+ }catch(e){if(coreContext===context){info.textContent='Não foi possível atualizar o resumo: '+e.message;throw e;}}
+ finally{opsSetBusy(false);}
 }
+for(const id of ['ops-date-start','ops-date-end']){
+ const input=$(id),wrap=document.createElement('div'),display=document.createElement('span');wrap.className='ops-date-wrap';display.className='ops-date-display';display.setAttribute('aria-hidden','true');display.textContent='DD/MM/AAAA';input.before(wrap);wrap.append(input,display);
+ input.addEventListener('input',opsSyncFilterUI);input.addEventListener('change',opsSyncFilterUI);
+}
+for(const b of document.querySelectorAll('#panel-operational-summary [data-ops-period]'))b.onclick=()=>{const p=opsPeriodBounds(b.dataset.opsPeriod,today());if(!p)return;opsSelectedPeriod=b.dataset.opsPeriod;[$('ops-date-start').value,$('ops-date-end').value]=p;opsSyncFilterUI();};
+$('ops-profile').addEventListener('change',opsSyncFilterUI);$('ops-driver').addEventListener('input',opsSyncFilterUI);
+$('ops-driver').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('ops-filter').click();}});
+$('ops-branch').addEventListener('change',()=>{opsSyncFilterUI();loadOperationalSummary().catch(e=>message(e.message,true));});
 $('ops-filter').onclick=()=>loadOperationalSummary().catch(e=>message(e.message,true));
 $('ops-refresh').onclick=()=>loadOperationalSummary().catch(e=>message(e.message,true));
 
