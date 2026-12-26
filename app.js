@@ -2855,7 +2855,7 @@ function managementTone(value){return value==null?'neutral':value<0?'negative':v
 // Period shortcuts change only the presentation filter, not financial calculations.
 function managementPeriodBounds(key,now){
  if(key==='today')return [now,now];
- if(key==='month')return [now.slice(0,7)+'-01',now];
+ if(key==='month'){const [y,m]=now.split('-').map(Number);return [now.slice(0,7)+'-01',new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)];}
  if(key==='all')return ['',''];
  if(key==='previous'){
   const [year,month]=now.split('-').map(Number);
@@ -2909,17 +2909,18 @@ function renderManagementSummary(rows,branch,scope,neg){
  const count=n=>Number(n).toLocaleString('pt-BR'),percent=v=>v==null?'—':managementPct(v);
  const card=(label,value,detail='',tone='neutral')=>`<article class="management-kpi" data-tone="${tone}"><span class="management-kpi-label">${esc(label)}</span><strong>${esc(value)}</strong>${detail?`<small>${esc(detail)}</small>`:''}</article>`;
  const metric=(label,value,tone='neutral')=>`<div class="management-branch-metric" data-tone="${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
- const primary=[
+ const direct=londrinaDirectGroups(rows,managementBillingCache||rows),validDirect=direct.filter(g=>g.contribution!=null),directRevenue=validDirect.length?validDirect.reduce((n,g)=>n+g.revenue,0):null,directMargin=validDirect.length?validDirect.reduce((n,g)=>n+g.contribution,0):null,directPct=directRevenue>0?directMargin/directRevenue*100:null;
+ const primary=branch==='LONDRINA'?[card('Receita tarifária',managementMoney(preview),'Referência preliminar'),card('Frete, pedágios e adicionais',managementMoney(cost),'Valores conhecidos'),card('Contribuição direta',managementMoney(directMargin),'Antes de tributos e despesas',managementTone(directMargin)),card('Margem direta',percent(directPct),'Operações com receita e custo',managementTone(directPct))].join(''):[
   card('Receita bruta',managementMoney(revenue),'Rotas com cálculo completo'),
   card('Frete, pedágios e adicionais',managementMoney(cost),'Valores conhecidos'),
   card('Margem estimada',managementMoney(margin),'Rotas com cálculo completo',managementTone(margin)),
   card('Margem sobre receita líquida',percent(pct),'Após ICMS',managementTone(pct))
  ].join('');
  const secondary=[
-  card('Rotas no período',count(rows.length)),
+  card(branch==='LONDRINA'?'Planos no período':'Rotas no período',count(rows.length)),
   card('Receita após ICMS',managementMoney(net)),
-  card('Rotas com margem negativa',count(neg.length),'',neg.length?'negative':'neutral'),
-  card('Rotas sem cálculo completo',count(incomplete),'',incomplete?'warning':'neutral')
+  branch==='LONDRINA'?card('Operações de transporte',count(direct.length)):card('Rotas com margem negativa',count(neg.length),'',neg.length?'negative':'neutral'),
+  branch==='LONDRINA'?card('Operações com contribuição pendente',count(direct.length-validDirect.length)):card('Rotas sem cálculo completo',count(incomplete),'',incomplete?'warning':'neutral')
  ].join('');
  const hasLondrina=rows.some(r=>r.branch==='LONDRINA');
  const comparison=!branch?managementBranchComparison(rows).map(g=>{
@@ -2952,7 +2953,7 @@ async function loadManagement(){
   for(const v of items)el.add(new Option(v,v));el.value=items.includes(old)?old:'';
  }
  if(!managementPeriodExplicit&&!$('management-from').value&&!$('management-to').value){
-  const now=today();$('management-from').value=now.slice(0,7)+'-01';$('management-to').value=now;
+  const [start,end]=managementPeriodBounds('month',today());$('management-from').value=start;$('management-to').value=end;
  }
  renderManagement();
  void loadManagementIBGE();
@@ -3066,7 +3067,8 @@ function renderManagement(){
  topKpiUpdate('management',kpis);
  renderManagementSummary(rows,branch,scope,neg);
  renderLondrinaDirectPanel($('management-cards'),rows,data);
- $('management-info').textContent=`${rows.length} rota(s) no filtro · ${complete.length} com cálculo financeiro completo · ${incomplete} pendente(s).`;
+ const directGroups=branch==='LONDRINA'?londrinaDirectGroups(rows,data):null;
+ $('management-info').textContent=directGroups?`${rows.length} plano(s) · ${directGroups.length} operação(ões) · ${directGroups.filter(g=>g.contribution!=null).length} com contribuição direta calculada. Tributos pendentes de validação.`:`${rows.length} rota(s) no filtro · ${complete.length} com cálculo financeiro completo · ${incomplete} pendente(s).`;
  const metric=$('management-rank-metric').value;
  const minRoutes=Math.max(1,Math.min(1000,Number($('management-min-routes').value)||1));
  const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/\s+/g,' ');
