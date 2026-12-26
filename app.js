@@ -1,3 +1,4 @@
+import {categories as towerCategories, scopedRoutes as towerScope, analyzeRoutes as towerAnalyze, searchEntries as towerSearch, routeTotals as towerTotals} from './lib/control-tower-v73.mjs?v=7.3.0';
 import {buildPaymentPdf} from './lib/quitacao-pdf.mjs';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 const $=id=>document.getElementById(id);let db,tab='import',drivers=[],rows=[],pages={routes:0,sac:0,occurrences:0},totals={routes:0,sac:0,occurrences:0},pending=[],checks=[],nfPending=[],modalSave=()=>{};
@@ -60,6 +61,7 @@ $('logout').onclick=async()=>{await db.auth.signOut();location.reload();};
 // V13.41: indicadores no topo; dados reais da consulta ativa, sem RPC adicional.
 const topKpiCache=new Map();
 const topKpiTemplates={
+ 'control-tower':['Rotas consultadas','A emplacar','Data anterior · em aberto','Sem GreenMile','Não embarcaram','Dados a conferir'],
  'import-sources':['Origens cadastradas','Autorizadas','Suspensas','Lotes de rotas','Lotes de notas','Filiais'],
  'driver-catalog':['Motoristas cadastrados','Sumaré','Londrina','Agregados','Spot','Inativos'],
  import:['Rotas cadastradas','Motoristas cadastrados','Disponíveis na data','Programados na data','Novas importações','Falhas de importação'],
@@ -94,7 +96,7 @@ const topNum=n=>Number(n||0).toLocaleString('pt-BR');
 
 async function refreshMetrics(){const day=$('availability-date').value||today();const [a,driverData]=await Promise.all([rpc('pcd_dashboard'),rpc('pcd_v8_drivers',{p_date:day})]);drivers=driverData;if($('metric-routes'))$('metric-routes').textContent=a.total_routes;if($('metric-drivers'))$('metric-drivers').textContent=drivers.length;if($('metric-available'))$('metric-available').textContent=drivers.filter(d=>d.day_status==='DISPONIVEL').length;if($('metric-assigned'))$('metric-assigned').textContent=drivers.filter(d=>d.day_status==='PROGRAMADO').length;topKpiUpdate('import',[topNum(a.total_routes),topNum(drivers.length),topNum(drivers.filter(d=>d.day_status==='DISPONIVEL').length),topNum(drivers.filter(d=>d.day_status==='PROGRAMADO').length),'—','—']);}
 async function showTab(t){const start=performance.now();try{return await showTabMeasured(t);}finally{perfRecord('tab:'+t,start,null);}}
-async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='import-sources'&&coreContext?.role!=='ADMIN'){message('Cadastro de origens restrito à administração.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['import','routes','billing','finance-params','availability','driver-catalog','import-sources','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='import-sources')await loadSourceCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
+async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='import-sources'&&coreContext?.role!=='ADMIN'){message('Cadastro de origens restrito à administração.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['control-tower','import','routes','billing','finance-params','availability','driver-catalog','import-sources','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='control-tower')await loadControlTower();if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='import-sources')await loadSourceCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 // Compact mobile toolbar labels preserve the complete accessible action names.
 function setProgramToolbarLabel(button,full,compact){
@@ -1938,6 +1940,88 @@ $('occ-view').onchange=$('occ-date').onchange=()=>{pages.occurrences=0;loadOccur
 $('occ-search').onkeydown=e=>{if(e.key==='Enter')$('occ-filter').click();};
 $('occ-prev').onclick=()=>{pages.occurrences=Math.max(0,pages.occurrences-1);loadOccurrences().catch(e=>message(e.message,true));};
 $('occ-next').onclick=()=>{pages.occurrences++;loadOccurrences().catch(e=>message(e.message,true));};
+
+// V7.3 — separate, read-only control tower using the same authorized route RPC.
+let towerGeneration=0,towerSnapshot=null,towerShown=25;
+function towerFilters(){return {branch:$('tower-branch').value,start:$('tower-start').value,end:$('tower-end').value};}
+function towerReset(){
+ towerSnapshot=null;towerShown=25;
+ $('tower-kpis').replaceChildren();$('tower-list').replaceChildren();$('tower-health').replaceChildren();
+ $('tower-count').textContent='';$('tower-reconcile').textContent='Consulta ainda não concluída.';
+ $('tower-more').classList.add('hidden');
+ topKpiUpdate('control-tower',Array(6).fill('—'));
+}
+async function loadControlTower(){
+ const generation=++towerGeneration,context=coreContext;
+ towerReset();$('tower-status').textContent='Consultando rotas autorizadas…';
+ $('tower-refresh').disabled=true;
+ $('tower-finance').classList.toggle('hidden',!financeOwner);
+ try{
+  if(!context||(!context.can_select_branch&&!context.branch_code))throw Error('Vínculo de filial não validado. Atualize a sessão.');
+  const sel=$('tower-branch'),previous=sel.value;
+  coreBranchOptions(sel,context.branches||[],!!context.can_select_branch);
+  if(!context.can_select_branch){if(![...sel.options].some(o=>o.value===context.branch_code))sel.add(new Option(coreBranchName(context.branch_code),context.branch_code));sel.value=context.branch_code;}
+  else if([...sel.options].some(o=>o.value===previous))sel.value=previous;
+  sel.disabled=!context.can_select_branch;
+  const filters=towerFilters();
+  if(filters.start&&filters.end&&filters.start>filters.end)throw Error('A data inicial não pode ser posterior à final.');
+  const [routes,health,sync]=await Promise.allSettled([
+   v13FetchAll('',context.can_select_branch?(filters.branch||null):null),
+   rpc('pcd_v91_health'),
+   context.role==='ADMIN'&&(!filters.branch||filters.branch==='LONDRINA')?rpc('pcd_core_londrina_sync_status'):Promise.resolve(null)
+  ]);
+  if(generation!==towerGeneration||context!==coreContext||tab!=='control-tower')return;
+  if(routes.status!=='fulfilled')throw routes.reason;
+  const matching=towerScope(routes.value,context,filters);
+  towerSnapshot={result:towerAnalyze(matching,today(),routeDisplayStatus),at:new Date(),filters,health,sync};
+  towerRender();
+ }catch(e){if(generation===towerGeneration&&tab==='control-tower'){$('tower-status').textContent='Consulta indisponível: '+e.message;}}
+ finally{if(generation===towerGeneration)$('tower-refresh').disabled=false;}
+}
+function towerRender(){
+ if(!towerSnapshot)return;
+ const {result,at,filters,health,sync}=towerSnapshot,category=$('tower-category'),selected=category.value,query=$('tower-search').value;
+ const {entries,exceptions,counts,total}=result;
+ const scope=filters.branch?coreBranchName(filters.branch):'Filiais autorizadas';
+ $('tower-status').textContent=scope+' · '+opsDateLabel(filters.start,filters.end)+' · '+topNum(total)+' rotas · consulta '+at.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+ topKpiUpdate('control-tower',[total,...towerCategories.map(([key])=>counts[key])].map(topNum));
+ const options=[['exceptions','Todas as pendências'],['all','Todas as rotas'],...towerCategories.map(([k,l])=>[k,l])];
+ category.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+ category.value=options.some(([k])=>k===selected)?selected:'exceptions';
+ $('tower-kpis').innerHTML=towerCategories.map(([key,label,tone])=>`<button type="button" class="tower-kpi" data-category="${key}" data-tone="${tone}" aria-pressed="${category.value===key}"><span>${esc(label)}</span><strong>${topNum(counts[key])}</strong></button>`).join('');
+ $('tower-kpis').querySelectorAll('button').forEach(b=>b.onclick=()=>{category.value=category.value===b.dataset.category?'exceptions':b.dataset.category;towerShown=25;towerRender();category.focus();});
+ const healthText=health.status==='fulfilled'?'Consulta ao banco concluída':'Saúde do banco não verificada';
+ const routesAt=health.status==='fulfilled'?health.value?.last_routes:null;
+ const stamp=routesAt&&!Number.isNaN(new Date(routesAt).getTime())?new Date(routesAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem registro disponível';
+ let syncText='';if(sync.status==='rejected')syncText='Sincronização Londrina: consulta indisponível';
+ else if(sync.value){const last=sync.value.last_run;syncText='Londrina: '+(last&&!last.finished_at?'Em execução':last?.finished_at?(last.ok?'Última execução OK':'Última execução requer revisão'):'Sem execução registrada')+' · '+(sync.value.pending==null?'aprovações não informadas':topNum(sync.value.pending)+' aguardando aprovação');}
+ $('tower-health').replaceChildren(...[healthText,'Última importação de rotas: '+stamp,syncText].filter(Boolean).map(s=>{const el=document.createElement('div');el.textContent=s;return el;}));
+ const sums=towerTotals(entries);
+ $('tower-reconcile').innerHTML=`<p>Entregas previstas (todas as rotas deste recorte): <strong>${topNum(sums.all)}</strong>. Excluindo não embarques: <strong>${topNum(sums.without)}</strong>. Diferença: <strong>${topNum(sums.difference)}</strong>.</p><p>Programação exclui não embarques na soma; SAC soma todas as rotas consultadas. Outros filtros e continuidades podem produzir diferenças. Valores de entregas ausentes contribuem zero nessas somas e são sinalizados em Dados a conferir.</p><p>Os grupos de alertas podem se sobrepor; não some suas quantidades como se fossem rotas distintas.</p>`;
+ let base=category.value==='all'?entries:category.value==='exceptions'?exceptions:exceptions.filter(e=>e.reasons[category.value]);
+ base=towerSearch(base,query);
+ $('tower-count').textContent=topNum(base.length)+' rota(s) · '+topNum(exceptions.length)+' com alertas no recorte';
+ const host=$('tower-list');host.replaceChildren();
+ if(!base.length){const p=document.createElement('p');p.textContent='Nenhuma rota encontrada para esta seleção.';host.append(p);}
+ for(const entry of base.slice(0,towerShown)){
+  const {route:r,status,date,reasons}=entry;
+  const card=document.createElement('details');card.className='tower-item';card.dataset.quality=String(Boolean(reasons.quality));
+  const labels=towerCategories.filter(([key])=>reasons[key]).map(([,label])=>label);
+  const details=[['Data',date?brDate(date):'—'],['Motorista',r.driver_name],['Placa',r.plate],['Perfil',r.vehicle_profile],['Entregas',r.delivery_count],['GreenMile',r.gm_status]];
+  card.innerHTML=`<summary><strong>${esc(r.plan_number||'Plano não informado')} · ${esc(r.city||'Cidade não informada')}</strong><span class="tower-sub">${esc(coreBranchName(r.branch_code))} · ${esc(status)}${labels.length?' · '+esc(labels.join(' / ')):''}</span></summary><div class="tower-details"><div class="tower-detail-grid">${details.map(([label,value])=>`<div><small>${esc(label)}</small>${esc(value??'—')}</div>`).join('')}</div><ul>${Object.values(reasons).flat().map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul><div class="row"></div></div>`;
+  if(r.plan_number){const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent='Notas e ocorrências do plano';btn.onclick=()=>openPlanInvoices(r).catch(e=>message(e.message,true));card.querySelector('.row').append(btn);}
+  host.append(card);
+ }
+ $('tower-more').classList.toggle('hidden',base.length<=towerShown);
+}
+$('tower-refresh').onclick=loadControlTower;
+for(const id of ['tower-branch','tower-start','tower-end'])$(id).onchange=loadControlTower;
+$('tower-search').oninput=()=>{towerShown=25;towerRender();};
+$('tower-category').onchange=()=>{towerShown=25;towerRender();};
+$('tower-more').onclick=()=>{towerShown+=25;towerRender();};
+$('tower-occurrences').onclick=()=>showTab('occurrences');
+$('tower-protocols').onclick=()=>showTab('protocols');
+$('tower-finance').onclick=()=>showTab('billing');
 
 init().catch(e=>{console.error('Falha na inicialização do INNOVA PCD:',e);message('Falha na inicialização: '+(e?.message||String(e)),true);});
 
