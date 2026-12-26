@@ -2517,6 +2517,52 @@ const managementComplete=rows=>rows.filter(r=>[r.revenue,r.icms,r.total,r.margin
 function managementDailyTotals(rows,numeric){const complete=managementComplete(rows),g={count:rows.length,pending:rows.length-complete.length};for(const k of numeric)g[k]=managementKnown(k==='margin'?complete:rows,k);const comparisonRevenue=managementKnown(complete,'revenue');g.pct=comparisonRevenue&&g.margin!=null?100*g.margin/comparisonRevenue:null;return g;}
 function managementScope(rows){const complete=managementComplete(rows),revenue=managementKnown(complete,'revenue'),icms=managementKnown(complete,'icms'),cost=managementKnown(rows,'total'),margin=managementKnown(complete,'margin'),preview=managementKnown(rows.filter(r=>r.branch==='LONDRINA'),'revenuePreview');return {complete,revenue,icms,cost,margin,preview,net:revenue==null||icms==null?null:revenue-icms};}
 const managementPct=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+
+// Dashboard presentation only: use the existing financial scope for every card.
+// Missing legacy branch follows the same Sumaré fallback as the original filter.
+function managementBranchComparison(rows){
+ const groups=new Map([['SUMARE',[]],['LONDRINA',[]]]);
+ for(const row of rows){const code=row.branch||'SUMARE';if(!groups.has(code))groups.set(code,[]);groups.get(code).push(row);}
+ return [...groups].map(([code,items])=>{
+  const scope=managementScope(items),count=items.length,complete=scope.complete.length;
+  return {code,count,complete,pending:count-complete,coverage:count?100*complete/count:null,revenue:scope.revenue,net:scope.net,cost:scope.cost,margin:scope.margin,pct:scope.net&&scope.margin!=null?100*scope.margin/scope.net:null,preview:scope.preview};
+ });
+}
+function managementTone(value){return value==null?'neutral':value<0?'negative':value>0?'positive':'neutral';}
+function renderManagementSummary(rows,branch,scope,neg){
+ const {complete,revenue,net,cost,margin,preview}=scope;
+ const incomplete=rows.length-complete.length,pct=net&&margin!=null?margin/net*100:null;
+ const count=n=>Number(n).toLocaleString('pt-BR'),percent=v=>v==null?'—':managementPct(v);
+ const card=(label,value,detail='',tone='neutral')=>`<article class="management-kpi" data-tone="${tone}"><span class="management-kpi-label">${esc(label)}</span><strong>${esc(value)}</strong>${detail?`<small>${esc(detail)}</small>`:''}</article>`;
+ const metric=(label,value,tone='neutral')=>`<div class="management-branch-metric" data-tone="${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+ const primary=[
+  card('Receita bruta',managementMoney(revenue),'Rotas com cálculo completo'),
+  card('Frete, pedágios e adicionais',managementMoney(cost),'Valores conhecidos'),
+  card('Margem estimada',managementMoney(margin),'Rotas com cálculo completo',managementTone(margin)),
+  card('Margem sobre receita líquida',percent(pct),'Após ICMS',managementTone(pct))
+ ].join('');
+ const secondary=[
+  card('Rotas no período',count(rows.length)),
+  card('Receita após ICMS',managementMoney(net)),
+  card('Rotas com margem negativa',count(neg.length),'',neg.length?'negative':'neutral'),
+  card('Rotas sem cálculo completo',count(incomplete),'',incomplete?'warning':'neutral')
+ ].join('');
+ const hasLondrina=rows.some(r=>r.branch==='LONDRINA');
+ const comparison=!branch?managementBranchComparison(rows).map(g=>{
+  const label=coreBranchName(g.code);
+  const coverage=g.count?`<div class="management-coverage"><div class="management-coverage-track" role="meter" aria-label="Rotas com cálculo completo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${g.coverage.toFixed(1)}" aria-valuetext="${g.complete} de ${g.count} rotas"><i style="width:${g.coverage.toFixed(1)}%"></i></div><span>${count(g.complete)} de ${count(g.count)} com cálculo completo${g.pending?' · '+count(g.pending)+' pendente(s)':''}</span></div>`:'<p class="management-branch-empty">Nenhuma rota no filtro.</p>';
+  return `<article class="management-branch-card" data-branch="${esc(g.code)}"><div class="management-branch-head"><h3>${esc(label)}</h3><span>${count(g.count)} rota(s)</span></div>${coverage}<div class="management-branch-grid">${metric('Receita bruta (cálculo completo)',managementMoney(g.revenue))}${metric('Frete, pedágios e adicionais conhecidos',managementMoney(g.cost))}${metric('Margem estimada',managementMoney(g.margin),managementTone(g.margin))}${metric('Margem / receita líquida',percent(g.pct),managementTone(g.pct))}</div>${g.code==='LONDRINA'&&g.count?`<div class="management-branch-preview"><span>Receita em prévia · não contabilizada</span><strong>${esc(managementMoney(g.preview))}</strong></div>`:''}</article>`;
+ }).join(''):'';
+ $('management-cards').innerHTML=`<section aria-label="Resumo financeiro"><div class="management-summary-heading"><h2>Resumo financeiro</h2><span>${esc(branch?coreBranchName(branch):'Todas as filiais')}</span></div><div class="management-kpi-grid management-kpi-primary">${primary}</div><div class="management-kpi-grid management-kpi-secondary">${secondary}</div>${hasLondrina&&branch?`<div class="management-preview-note"><div><strong>Receita em prévia · Londrina</strong><span>Referência provisória, não contabilizada.</span></div><b>${esc(managementMoney(preview))}</b></div>`:''}<p class="management-method-note">Receita líquida e margem consideram somente cálculos completos. Custos conhecidos incluem rotas com receita pendente. — indica valor indisponível.</p></section>${comparison?`<section class="management-branch-comparison" aria-label="Comparativo por filial"><h2>Comparativo por filial</h2><div class="management-branch-cards">${comparison}</div></section>`:''}`;
+}
+function syncManagementFilters(){
+ syncBranchButtons('management');
+ const toggle=$('management-filter-toggle'),filters=$('management-filters');
+ const expanded=filters.classList.contains('management-filters-expanded');
+ const active=['management-driver','management-profile','management-city'].filter(id=>$(id).value).length;
+ toggle.setAttribute('aria-expanded',String(expanded));
+ toggle.textContent=expanded?'Recolher filtros':'Filtros adicionais'+(active?' ('+active+')':'');
+}
 async function loadManagement(){
  requireFinanceOwner();
  const info=$('management-info');info.textContent='Atualizando consolidação financeira…';
@@ -2630,21 +2676,21 @@ function renderDailyProfitability(rows){
 function renderManagement(){
  requireFinanceOwner();
  const data=managementBillingCache||[];
+ syncManagementFilters();
  const from=$('management-from').value,to=$('management-to').value;
- if(from&&to&&from>to){$('management-info').textContent='A data inicial não pode ser posterior à data final.';return;}
+ if(from&&to&&from>to){$('management-info').textContent='A data inicial não pode ser posterior à data final. Os indicadores abaixo mantêm a última consulta válida.';$('management-info').classList.add('management-info-error');return;}
+ $('management-info').classList.remove('management-info-error');
  const driver=$('management-driver').value,profile=$('management-profile').value,city=$('management-city').value;
  const branch=$('management-branch').value;
  const rows=data.filter(r=>(!branch||(r.branch||'SUMARE')===branch)&&(!from||r.date>=from)&&(!to||r.date<=to)&&(!driver||r.driver===driver)&&(!profile||r.profile===profile)&&(!city||r.city===city));
  renderDailyProfitability(rows);
- const {complete,revenue,cost,margin,net,preview}=managementScope(rows);
+ const scope=managementScope(rows),{complete,revenue,cost,margin,net}=scope;
  const incomplete=rows.length-complete.length;
  const neg=complete.filter(r=>r.margin<0);
  const kpis=[rows.length,managementMoney(revenue),managementMoney(net),managementMoney(cost),managementMoney(margin),neg.length];
  topKpiUpdate('management',kpis);
- const cards=[['Rotas no período',rows.length.toLocaleString('pt-BR')],['Receita bruta',managementMoney(revenue)],['Receita após ICMS',managementMoney(net)],['Frete + pedágio + adicional (conhecidos)',managementMoney(cost)],['Margem estimada',managementMoney(margin)],['Margem sobre receita líquida',net&&margin!=null?managementPct(margin/net*100):'—'],['Rotas com margem negativa',neg.length.toLocaleString('pt-BR')],['Rotas sem cálculo completo',incomplete.toLocaleString('pt-BR')]];
- if(rows.some(r=>r.branch==='LONDRINA'))cards.push(['Receita em prévia · Londrina (não contabilizada)',managementMoney(preview)]);
- $('management-cards').innerHTML=cards.map(([label,value])=>`<div class="management-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('');
- $('management-info').textContent=`${rows.length} rota(s) no filtro · ${complete.length} com cálculo financeiro completo · ${incomplete} pendente(s). Custos conhecidos são somados mesmo com receita pendente; receita líquida e margem consideram somente cálculos completos. A prévia de Londrina não é contabilizada.`;
+ renderManagementSummary(rows,branch,scope,neg);
+ $('management-info').textContent=`${rows.length} rota(s) no filtro · ${complete.length} com cálculo financeiro completo · ${incomplete} pendente(s).`;
  const metric=$('management-rank-metric').value;
  const minRoutes=Math.max(1,Math.min(1000,Number($('management-min-routes').value)||1));
  const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/\s+/g,' ');
@@ -2659,8 +2705,17 @@ function renderManagement(){
   const out=limit?arr.slice(0,limit):arr;
   const holder=$(id);
   if(!out.length){holder.innerHTML='<p class="muted">Nenhum grupo com dados completos e volume mínimo neste período.</p>';return;}
-  holder.innerHTML=table(['#','Grupo','Rotas','Receita líquida','Margem R$','Margem %'],out.map((g,i)=>[String(i+1),g.key,String(g.routes),managementMoney(g.net),managementMoney(g.margin),g.pct===null?'—':managementPct(g.pct)]));
-  holder.querySelectorAll('tbody tr').forEach((tr,i)=>{if(out[i].margin<0)tr.classList.add('management-negative');});
+  const labels=['#','Grupo','Rotas','Receita líquida','Margem R$','Margem %'];
+  holder.innerHTML=table(labels,out.map((g,i)=>[String(i+1),g.key,String(g.routes),managementMoney(g.net),managementMoney(g.margin),g.pct===null?'—':managementPct(g.pct)]));
+  holder.querySelector('table').setAttribute('role','table');
+  holder.querySelectorAll('thead,tbody').forEach(el=>el.setAttribute('role','rowgroup'));
+  holder.querySelectorAll('thead tr').forEach(tr=>tr.setAttribute('role','row'));
+  holder.querySelectorAll('th').forEach(th=>th.setAttribute('role','columnheader'));
+  holder.querySelectorAll('tbody tr').forEach((tr,i)=>{
+   tr.classList.add('management-ranking-row');tr.setAttribute('role','row');
+   if(out[i].margin<0)tr.classList.add('management-negative');
+   Array.from(tr.children).forEach((td,j)=>{td.dataset.managementLabel=labels[j];td.setAttribute('role','cell');});
+  });
  };
  ranking('management-rank-drivers',r=>r.driver||'Sem motorista');
  ranking('management-rank-cities-best',r=>r.city&&r.city!=='—'?r.city:'',10);
@@ -2719,6 +2774,8 @@ async function loadManagementIBGE(){
  return managementIBGELoading;
 }
 for(const id of ['management-rank-metric','management-min-routes'])$(id).addEventListener('change',renderManagement);
+renderBranchButtons('management');
+$('management-filter-toggle').onclick=()=>{$('management-filters').classList.toggle('management-filters-expanded');syncManagementFilters();};
 for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).addEventListener('change',renderManagement);
 $('management-refresh').onclick=()=>loadManagement().catch(e=>message(e.message,true));
 $('management-clear').onclick=()=>{for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).value='';renderManagement();};
