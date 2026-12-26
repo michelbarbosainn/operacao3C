@@ -46,7 +46,7 @@ async function enter(user){
   $('finance-params-nav').classList.toggle('hidden',!financeAdmin);
   $('login-panel').classList.add('hidden');
   $('main').classList.remove('hidden');
-  $('logout').classList.remove('hidden');
+  $('logout').classList.remove('hidden');$('global-search-header').classList.remove('hidden');
   $('message').classList.add('hidden');
   try{await loadCoreContext();}catch(e){message('Não foi possível validar o vínculo da filial: '+e.message,true);}
   // As consultas são independentes da autenticação e não devem forçar novo login.
@@ -2086,6 +2086,42 @@ async function openRoute360(r){
  $('route360-timeline').innerHTML=evidence.map(e=>`<li data-state="${e.state}"><strong>${esc(e.label)}</strong><small>${esc(e.detail)}</small></li>`).join('');
  $('route360-info').textContent='Consulta concluída · fontes indisponíveis são sinalizadas.';
 }
+
+// V7.7 — explicit search across the authorized route scope, using existing NF lookup.
+let globalSearchGeneration=0;
+function openGlobalSearch(){
+ const context=coreContext;
+ if($('main').classList.contains('hidden')||!context){message('Sessão ou filial não validada.',true);return;}
+ if(document.body.classList.contains('mobile-nav-open'))setMobileNavigation(false,false);
+ const scope=context.can_select_branch?'Filiais autorizadas':coreBranchName(context.branch_code);
+ modal('Pesquisa global',scope,`<div data-global-search="true"><form class="global-v77-form" id="global-v77-form"><div><label for="global-v77-type">Pesquisar por</label><select id="global-v77-type"><option value="route">Plano / motorista / placa / cidade</option><option value="nf">Nota fiscal</option></select></div><div><label for="global-v77-query">Termo da pesquisa</label><input id="global-v77-query" type="search" autocomplete="off" placeholder="Digite o termo" required/></div><button type="submit" id="global-v77-submit">Pesquisar</button></form><p id="global-v77-info" role="status" aria-live="polite">Resultados limitados às rotas que sua sessão pode consultar.</p><div id="global-v77-results" class="global-v77-results"></div><button id="global-v77-more" type="button" class="secondary hidden">Mostrar mais</button></div>`,()=>{});
+ $('modal-save').classList.add('hidden');
+ const form=$('global-v77-form'),input=$('global-v77-query'),type=$('global-v77-type'),info=$('global-v77-info'),results=$('global-v77-results'),more=$('global-v77-more'),submit=$('global-v77-submit');
+ let found=[],limit=25;
+ const current=g=>g===globalSearchGeneration&&context===coreContext&&!$('modalbg').classList.contains('hidden')&&form.isConnected;
+ const redraw=()=>{results.replaceChildren();info.textContent=topNum(found.length)+' rota(s) autorizada(s) encontrada(s).';for(const r of found.slice(0,limit)){const el=document.createElement('article');el.className='global-v77-result';el.innerHTML=`<div><strong>${esc(r.plan_number||'Sem plano')} · ${esc(r.city||'Sem cidade')}</strong><small>${esc(coreBranchName(r.branch_code))} · ${esc(r.driver_name||'Sem motorista')} · ${esc(r.plate||'Sem placa')}</small><small>${esc(r.route_date?brDate(r.route_date):'Sem data')} · ${esc(routeDisplayStatus(r))}</small></div>`;el.append(route360Button(r));results.append(el);}more.classList.toggle('hidden',found.length<=limit);};
+ more.onclick=()=>{limit+=25;redraw();};
+ input.oninput=()=>{globalSearchGeneration++;found=[];results.replaceChildren();more.classList.add('hidden');submit.disabled=false;info.textContent='Informe o termo e pesquise.';};
+ type.onchange=()=>{globalSearchGeneration++;found=[];results.replaceChildren();more.classList.add('hidden');submit.disabled=false;input.inputMode=type.value==='nf'?'numeric':'search';input.placeholder=type.value==='nf'?'Número da NF':'Plano, motorista, placa ou cidade';info.textContent='Informe o termo e pesquise.';input.focus();};
+ form.onsubmit=async e=>{
+  e.preventDefault();const q=input.value.trim(),searchType=type.value;
+  if(!q){info.textContent='Digite o termo da pesquisa.';return;}
+  if(searchType==='nf'&&!/^\d+$/.test(q)){info.textContent='Informe somente os números da NF.';return;}
+  const generation=++globalSearchGeneration;found=[];limit=25;results.replaceChildren();more.classList.add('hidden');submit.disabled=true;info.textContent='Consultando rotas autorizadas…';
+  try{
+   const [routes,invoice]=await Promise.all([v13FetchAll(''),searchType==='nf'?sacFindInvoicePlans(q):Promise.resolve(null)]);
+   if(!current(generation))return;
+   const scoped=towerScope(routes,context,{});
+   found=(searchType==='nf'?scoped.filter(r=>sacRouteMatchesInvoice(r,invoice)):towerSearch(scoped.map(route=>({route})),q).map(e=>e.route)).sort((a,b)=>String(b.route_date||'').localeCompare(String(a.route_date||''))||String(a.plan_number||'').localeCompare(String(b.plan_number||''),'pt-BR'));
+   redraw();
+  }catch(err){if(current(generation))info.textContent='Consulta indisponível: '+err.message;}
+  finally{if(current(generation))submit.disabled=false;}
+ };
+ input.focus();
+}
+$('global-search-nav').onclick=openGlobalSearch;
+$('global-search-header').onclick=openGlobalSearch;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('main').classList.contains('hidden')&&$('modalbg').classList.contains('hidden')){e.preventDefault();openGlobalSearch();}});
 
 init().catch(e=>{console.error('Falha na inicialização do INNOVA PCD:',e);message('Falha na inicialização: '+(e?.message||String(e)),true);});
 
