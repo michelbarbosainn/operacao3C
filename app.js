@@ -474,7 +474,7 @@ window.addEventListener('resize',closeComplementPopup);
 const routeSortFields=[r=>r.plan_number,r=>routeComplement(r),r=>r.route_date,r=>r.loading_on,r=>r.loading_time,r=>r.city,r=>r.gross_weight,r=>r.merchandise_value,r=>r.delivery_count,r=>r.vehicle_profile,r=>r.driver_name,r=>r.plate,r=>routeDisplayStatus(r),r=>v13Loaded.has(Number(r.id))?1:0,r=>r.gm_status];
 function sortRouteRows(rows){if(routeSort.index===null)return rows;const key=routeSortFields[routeSort.index];return rows.sort((a,b)=>{const x=key(a),y=key(b);const numeric=[6,7,8,13].includes(routeSort.index);const cmp=numeric?(Number(x||0)-Number(y||0)):String(x??'').localeCompare(String(y??''),'pt-BR',{numeric:true,sensitivity:'base'});return (cmp||String(a.plan_number).localeCompare(String(b.plan_number),'pt-BR',{numeric:true}))*routeSort.dir;});}
 // V18: painel analítico exploratório. Consultas somente leitura; não é avaliação disciplinar.
-let opsSort={key:'completed',dir:-1},opsRows=[],opsDetailRows=[],opsBusy=false,opsLastApplied=null,opsPeriodInitialized=false,opsSelectedPeriod=null;
+let opsSort={key:'rate',dir:-1},opsRows=[],opsDetailRows=[],opsBusy=false,opsLastApplied=null,opsPeriodInitialized=false,opsSelectedPeriod=null;
 const opsColumns=[['name','Motorista'],['routes','Rotas'],['deliveries','Entregas únicas'],['completed','Concluídas*'],['rate','Conclusão'],['weight','Peso base (kg)'],['occurrences','Insucessos SAC'],['km','KM estimados']];
 const opsFmt=n=>Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
 const opsBranchCode=r=>String(r.branch_code||'');
@@ -517,7 +517,7 @@ function opsSortDrivers(rows,key,dir){
   const x=key==='km'&&!a.kmCovered?null:a[key],y=key==='km'&&!b.kmCovered?null:b[key];
   if(x==null||y==null)return x==null&&y==null?a.name.localeCompare(b.name,'pt-BR'):x==null?1:-1;
   const c=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt-BR',{numeric:true,sensitivity:'base'});
-  return c*dir||a.name.localeCompare(b.name,'pt-BR');
+  return c*dir||(key==='rate'?((b.deliveries||0)-(a.deliveries||0)):0)||a.name.localeCompare(b.name,'pt-BR');
  });
 }
 function opsRate(completed,deliveries){
@@ -546,27 +546,53 @@ function opsRenderBranchComparison(map,selected,warning){
   return `<article class="ops-branch-card" data-branch="${esc(g.code)}"><div class="ops-branch-head"><h3>${esc(opsBranchName(g.code))}</h3><span>${opsFmt(g.routes)} rotas</span></div><div class="ops-branch-grid">${metric('Viagens executadas',opsFmt(g.executed))}${metric('Entregas únicas',opsFmt(g.deliveries))}${metric('Concluídas*',warning?'—':opsFmt(g.completed),!warning&&g.completed>0?'positive':'')}${metric('Taxa de conclusão',rate==null?'—':opsFmt(rate)+'%',rate===100?'positive':'')}${metric('Insucessos SAC',warning?'—':opsFmt(g.occurrences),!warning&&g.occurrences?'warning':'')}${metric('KM estimados',g.kmCovered?opsFmt(g.km):'—')}</div><div class="ops-branch-coverage">KM: ${opsFmt(g.kmCovered)} / ${opsFmt(g.executed)} viagens com distância</div></article>`;
  }).join('')}</div></section>`;
 }
+function opsDriverBranches(r){
+ return [...(r.branches||[])].map(code=>`<span class="ops-branch-badge" data-branch="${esc(code)}">${esc(opsBranchName(code))}</span>`).join('');
+}
+function opsDriverDetailRows(key){
+ return opsDetailRows.filter(x=>x.driverKey===key).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+}
+function opsDriverTripsTable(rows){
+ const fields=['Data','Filial','Plano','Status','Entregas da rota','Peso (kg)','Destino','KM ida e volta'];
+ if(!rows.length)return '<p class="ops-empty">Nenhuma viagem neste recorte.</p>';
+ return `<div class="scroll"><table class="ops-detail-table"><thead><tr>${fields.map(l=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr data-branch="${esc(x.branch)}">${[brDate(x.date),opsBranchName(x.branch),x.plan,x.status,opsFmt(x.deliveries),opsFmt(x.weight),x.city,x.km==null?'—':opsFmt(x.km)].map((v,i)=>`<td data-ops-label="${fields[i]}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function opsMobileDriverCard(r,i){
+ const known=Number.isFinite(r.rate),value=known?opsFmt(r.rate)+'%':'—';
+ const bar=known?Math.max(0,Math.min(100,r.rate)):0;
+ const tone=!known?'unknown':r.rate===100?'positive':'neutral';
+ const metric=(label,v,tone='')=>`<div class="ops-v72-extra-metric" data-tone="${tone}"><span>${esc(label)}</span><strong>${esc(v)}</strong></div>`;
+ const fmt=v=>v==null?'—':opsFmt(v);
+ return `<details class="ops-v72-driver" data-ops-driver-key="${esc(r.key)}" data-tone="${tone}">
+ <summary class="ops-v72-driver-summary"><span class="ops-v72-summary-head"><span class="ops-v72-rank">#${i+1}</span><span class="ops-v72-driver-identity"><span class="ops-v72-name">${esc(r.name)}</span><span class="ops-v72-branches">${opsDriverBranches(r)}</span></span><span class="ops-v72-score"><strong>${esc(value)}</strong><span>${known?'Conclusão*':'Sem apuração'}</span></span><span class="ops-v72-chevron" aria-hidden="true">⌄</span></span>
+ <span class="ops-v72-summary-foot"><span class="ops-v72-counts"><span><strong>${fmt(r.routes)}</strong> rotas</span><span><strong>${fmt(r.deliveries)}</strong> entregas</span></span><span class="ops-v72-progress" aria-hidden="true"><span style="width:${bar}%"></span></span></span></summary>
+ <div class="ops-v72-expanded"><div class="ops-v72-extra-grid">${metric('Entregas concluídas*',fmt(r.completed),r.completed>0?'positive':'')}${metric('Insucessos SAC',fmt(r.occurrences),r.occurrences>0?'warning':'')}${metric('Peso base (kg)',fmt(r.weight))}${metric('KM estimados',r.kmCovered?fmt(r.km):'—')}</div><p class="ops-v72-coverage">Distância disponível: ${fmt(r.kmCovered)} / ${fmt(r.routes)} viagens.</p><h3>Viagens no período</h3><div class="ops-v72-trips"></div></div></details>`;
+}
 function opsRenderDrivers(){
  const sorted=opsSortDrivers(opsRows,opsSort.key,opsSort.dir);
  const display=(r,k)=>k==='name'?esc(r.name):r[k]===null?'—':k==='rate'?`<span class="ops-rate"><i style="width:${Math.max(0,Math.min(100,r.rate||0))}%"></i></span>${opsFmt(r.rate)}%`:k==='km'?r.kmCovered?`${opsFmt(r.km)} <small class="ops-secondary">${r.kmCovered}/${r.routes} viagens</small>`:'—':opsFmt(r[k]);
- const branches=r=>[...(r.branches||[])].map(code=>`<span class="ops-branch-badge" data-branch="${esc(code)}">${esc(opsBranchName(code))}</span>`).join('');
  const host=$('ops-drivers');
  if(!sorted.length)host.innerHTML='<p class="ops-empty">Nenhuma viagem executada neste recorte.</p>';
- else host.innerHTML='<table class="ops-ranking"><thead><tr><th class="ops-rank-number">#</th>'+opsColumns.map(([k,l])=>`<th aria-sort="${opsSort.key===k?(opsSort.dir===-1?'descending':'ascending'):'none'}"><button type="button" class="ops-sort" data-ops-sort="${k}">${esc(l)} <span>${opsSort.key===k?(opsSort.dir===-1?'↓':'↑'):'↕'}</span></button></th>`).join('')+'</tr></thead><tbody>'+sorted.map((r,i)=>`<tr class="ops-driver-row"><td class="ops-rank-number">${i+1}</td>`+opsColumns.map(([k,l])=>`<td data-ops-label="${esc(l)}">${k==='name'?`<div class="ops-driver-name"><button type="button" class="ops-driver-link" data-ops-detail="${esc(r.key)}">${display(r,k)}</button><div class="ops-driver-branches">${branches(r)}</div></div>`:display(r,k)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
- const select=$('ops-sort-select');if(!select.options.length)for(const [k,label] of opsColumns)select.add(new Option(label,k));
+ else host.innerHTML='<div class="ops-v72-mobile-list">'+sorted.map(opsMobileDriverCard).join('')+'</div><table class="ops-ranking"><thead><tr><th class="ops-rank-number">#</th>'+opsColumns.map(([k,l])=>`<th aria-sort="${opsSort.key===k?(opsSort.dir===-1?'descending':'ascending'):'none'}"><button type="button" class="ops-sort" data-ops-sort="${k}">${esc(l)} <span>${opsSort.key===k?(opsSort.dir===-1?'↓':'↑'):'↕'}</span></button></th>`).join('')+'</tr></thead><tbody>'+sorted.map((r,i)=>`<tr class="ops-driver-row"><td class="ops-rank-number">${i+1}</td>`+opsColumns.map(([k,l])=>`<td data-ops-label="${esc(l)}">${k==='name'?`<div class="ops-driver-name"><button type="button" class="ops-driver-link" data-ops-detail="${esc(r.key)}">${display(r,k)}</button><div class="ops-driver-branches">${opsDriverBranches(r)}</div></div>`:display(r,k)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
+ const select=$('ops-sort-select');if(!select.options.length)for(const [k,label] of [['rate','Performance (%)'],['routes','Quantidade de rotas'],['deliveries','Entregas únicas'],...opsColumns.filter(([k])=>!['rate','routes','deliveries'].includes(k))])select.add(new Option(label,k));
  select.value=opsSort.key;
  const dir=$('ops-sort-dir');dir.textContent=opsSort.dir===-1?'↓ Decrescente':'↑ Crescente';dir.setAttribute('aria-label',opsSort.dir===-1?'Ordem decrescente; alterar para crescente':'Ordem crescente; alterar para decrescente');
  select.onchange=()=>{opsSort={key:select.value,dir:select.value==='name'?1:-1};opsRenderDrivers();};
  dir.onclick=()=>{opsSort.dir*=-1;opsRenderDrivers();};
  host.querySelectorAll('[data-ops-sort]').forEach(b=>b.onclick=()=>{const k=b.dataset.opsSort;opsSort={key:k,dir:opsSort.key===k?-opsSort.dir:(k==='name'?1:-1)};opsRenderDrivers();});
  host.querySelectorAll('[data-ops-detail]').forEach(b=>b.onclick=()=>opsRenderDetail(b.dataset.opsDetail));
+ const cards=[...host.querySelectorAll('.ops-v72-driver')];
+ for(const card of cards)card.addEventListener('toggle',()=>{
+  if(!card.open)return;
+  for(const peer of cards)if(peer!==card&&peer.open)peer.open=false;
+  const detail=card.querySelector('.ops-v72-trips');
+  if(!detail.dataset.loaded){detail.innerHTML=opsDriverTripsTable(opsDriverDetailRows(card.dataset.opsDriverKey));detail.dataset.loaded='true';}
+ });
 }
 function opsRenderDetail(key){
  const r=opsRows.find(x=>x.key===key),box=$('ops-detail');if(!r)return;
- const rows=opsDetailRows.filter(x=>x.driverKey===key).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  box.classList.remove('hidden');
- const fields=['Data','Filial','Plano','Status','Entregas da rota','Peso (kg)','Destino','KM ida e volta'];
- box.innerHTML=`<div class="ops-detail-head"><div><h3>${esc(r.name)} · rotas do período</h3><p>Entregas únicas e insucessos consolidados por família de rotas.</p></div><button type="button" class="secondary" id="ops-detail-close">Fechar</button></div><div class="scroll"><table class="ops-detail-table"><thead><tr>${fields.map(l=>`<th>${l}</th>`).join('')}</tr></thead><tbody>${rows.map(x=>`<tr data-branch="${esc(x.branch)}">${[brDate(x.date),opsBranchName(x.branch),x.plan,x.status,opsFmt(x.deliveries),opsFmt(x.weight),x.city,x.km==null?'—':opsFmt(x.km)].map((v,i)=>`<td data-ops-label="${fields[i]}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ box.innerHTML=`<div class="ops-detail-head"><div><h3>${esc(r.name)} · rotas do período</h3><p>Entregas únicas e insucessos consolidados por família de rotas.</p></div><button type="button" class="secondary" id="ops-detail-close">Fechar</button></div>${opsDriverTripsTable(opsDriverDetailRows(key))}`;
  $('ops-detail-close').onclick=()=>box.classList.add('hidden');box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 async function opsFetchPages(tableName,columns,filter=null){
