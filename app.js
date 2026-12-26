@@ -3056,7 +3056,7 @@ $('pay-queue-open').onclick=payQueueOpen;
 $('pay-queue-close').onclick=()=>{$('pay-queue-modal').classList.add('hidden');if(tab==='accounts-payable'){showTab('billing');return;}loadBilling().catch(e=>message('Falha ao atualizar faturamento: '+e.message,true));};
 let billingSortIndex=null,billingSortAsc=true;
 let billingSnapshot=null,billingInFlight=null,billingWrites=0;
-async function loadBilling(local=false){requireFinanceOwner();
+async function loadBilling(local=false){requireFinanceOwner();if($('billing-branch-wrap'))renderBranchButtons('billing');
  if(billingWrites)throw Error('Aguarde o salvamento do adicional e tente novamente.');
  if(billingInFlight){await billingInFlight;return loadBilling(local);}
  if(local===true&&billingSnapshot&&Date.now()-billingSnapshot.at<30000){renderBillingSnapshot(billingSnapshot);return;}
