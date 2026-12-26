@@ -146,7 +146,13 @@ async function loadCoreContext(){
   coreBranchOptions($(id+'-branch'),c.branches||[],!!c.can_select_branch);
   if(!c.can_select_branch)$(id+'-branch').value=c.branch_code||'';
   $(id+'-branch-wrap').classList.toggle('hidden',!c.can_select_branch);
+  renderBranchButtons(id);
  }
+ const scope=c.can_select_branch?'Multifilial':c.branch_code?coreBranchName(c.branch_code):'';
+ const operation=document.querySelector('.top-operation');
+ operation.setAttribute('aria-label','Operação 3 Corações'+(scope?' · '+scope:''));
+ operation.querySelector('.top-operation-place').textContent=scope?'· '+scope:'';
+ document.querySelector('.health-location').textContent='3 Corações'+(scope?' · '+scope:'');
 }
 async function loadLondrinaSyncStatus(){
  if(coreContext?.role!=='ADMIN')return;
@@ -154,7 +160,13 @@ async function loadLondrinaSyncStatus(){
 }
 $('londrina-sync-btn').onclick=async()=>{if(coreContext?.role!=='ADMIN')return;const b=$('londrina-sync-btn');b.disabled=true;b.textContent='Sincronizando…';try{const {data,error}=await db.functions.invoke('innova-londrina-mail',{body:{}});if(error||!data)throw Error(error?.message||'Sincronização não confirmada');message('Londrina: '+Number(data.imported||0)+' lote(s) verificado(s), '+Number(data.divergences||0)+' divergência(s), '+Number(data.errors||0)+' erro(s).');await loadLondrinaSyncStatus();await loadRoutes('routes');}catch(e){message(e.message,true);await loadLondrinaSyncStatus();}finally{b.textContent='Sincronizar Londrina';b.disabled=false;}};
 function queryBranch(prefix){return coreContext?.can_select_branch?($(prefix+'-branch').value||null):null;}
-for(const p of ['route','sac'])$(p+'-branch').onchange=()=>{const t=p==='route'?'routes':'sac';pages[t]=0;loadRoutes(t).catch(e=>message(e.message,true));};
+for(const p of ['route','sac'])$(p+'-branch').onchange=async()=>{
+ const t=p==='route'?'routes':'sac', select=$(p+'-branch');
+ if(select.disabled)return;
+ select.disabled=true;syncBranchButtons(p);pages[t]=0;
+ try{await loadRoutes(t);}catch(e){message(e.message,true);}
+ finally{select.disabled=false;syncBranchButtons(p);}
+};
 let sourceCatalog=null;
 async function loadSourceCatalog(){
  sourceCatalog=await rpc('pcd_core_sources_catalog');
@@ -175,11 +187,43 @@ $('core-source-form').onsubmit=async e=>{e.preventDefault();if(coreContext?.role
 // Shared driver catalog. Identity/name/plate of existing rows is not modified here.
 let coreDriverCatalog=null;
 const coreBranchName=code=>({SUMARE:'Sumaré / SP',LONDRINA:'Londrina / PR'}[code]||code||'—');
-function programBranchIdentity(card,code){
- const palette={SUMARE:['#b5cf00','#f9fbef','#526400'],LONDRINA:['#119fe5','#f0f8ff','#08689e']};
- const colors=palette[code];if(!colors)return;
- card.dataset.branch=code;card.style.borderInlineStart='5px solid '+colors[0];card.style.backgroundColor='#ffffff';card.style.paddingInlineStart='10px';
- const label=document.createElement('div');label.textContent=coreBranchName(code);label.style.cssText='font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:'+colors[2];card.prepend(label);
+// Visual identity only: never infer or assign a branch to an operational record.
+function routeBranchIdentity(row,card,code,desktopLabel=true){
+ if(!code)return;
+ row.dataset.branch=code;
+ const makeLabel=cls=>{const label=document.createElement('span');label.className='branch-label '+cls;label.textContent=coreBranchName(code);return label;};
+ card.prepend(makeLabel('branch-label-mobile'));
+ if(desktopLabel)row.firstElementChild.append(makeLabel('branch-label-desktop'));
+}
+
+// Keep the authorized native select as the single source of truth for each module.
+function renderBranchButtons(prefix){
+ const select=$(prefix+'-branch'),wrap=$(prefix+'-branch-wrap');
+ const old=wrap.querySelector('.branch-switch');if(old)old.remove();
+ if(wrap.classList.contains('hidden'))return;
+ const group=document.createElement('div');group.className='branch-switch';group.setAttribute('role','group');group.setAttribute('aria-label',select.getAttribute('aria-label')||'Filial');
+ for(const option of select.options){
+  const button=document.createElement('button');button.type='button';button.className='branch-option';button.dataset.value=option.value;
+  button.textContent=option.value?coreBranchName(option.value):'Todas';
+  if(option.value&&!['SUMARE','LONDRINA'].includes(option.value))button.textContent=option.textContent;
+  button.onclick=()=>{if(select.disabled||select.value===option.value||option.disabled)return;select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));};
+  group.append(button);
+ }
+ select.classList.add('branch-select-native');
+ select.parentElement.append(group);
+ wrap.classList.add('branch-filter-wrap');
+ const filters=wrap.closest('.data-panel')?.querySelector('.route-compact-filters');
+ if(filters)filters.before(wrap);
+ syncBranchButtons(prefix);
+}
+function syncBranchButtons(prefix){
+ const select=$(prefix+'-branch'),group=$(prefix+'-branch-wrap').querySelector('.branch-switch');
+ if(!group)return;
+ group.setAttribute('aria-busy',String(select.disabled));
+ for(const button of group.querySelectorAll('button')){
+  button.setAttribute('aria-pressed',String(button.dataset.value===select.value));
+  button.disabled=select.disabled||Array.from(select.options).find(option=>option.value===button.dataset.value)?.disabled===true;
+ }
 }
 
 function coreBranchOptions(sel,items,all=false){const prev=sel.value;sel.replaceChildren();if(all)sel.add(new Option('Todas',''));for(const b of items)sel.add(new Option(b.name+' / '+b.uf,b.code));if([...sel.options].some(o=>o.value===prev))sel.value=prev;else if(!all&&[...sel.options].some(o=>o.value==='SUMARE'))sel.value='SUMARE';}
@@ -674,7 +718,7 @@ function sacRouteMatchesInvoice(route,invoice){
     const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
     const card=make('program-mobile-card',''),head=make('program-mobile-head','');
     head.append(make('program-mobile-plan','PLANO '+r.plan_number),make('program-mobile-date','Rota '+brDate(r.route_date||r.loading_date)));
-    const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status','EM PREPARAÇÃO'));
+    const foot=make('program-mobile-footer','');const prepStatus=make('program-mobile-status','EM PREPARAÇÃO');prepStatus.dataset.status='EM PREPARAÇÃO';foot.append(prepStatus);
     const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');
     details.onclick=()=>{const open=tr.classList.toggle('program-expanded');details.textContent=open?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(open));};
     if(r.message_id&&r.date_revision!=null){
@@ -689,7 +733,7 @@ function sacRouteMatchesInvoice(route,invoice){
      const approve=()=>{const b=document.createElement('button');b.type='button';b.textContent='Liberar para programação';b.onclick=async()=>{if(!confirm('Liberar o plano '+r.plan_number+' para '+brDate(r.route_date||r.loading_date)+'? '+(r.financial_review==='CONCILIADO'?'Notas verificadas.':'A diferença comercial permanece para revisão.')))return;b.disabled=true;try{await rpc('pcd_core_promote_londrina_verified',{p_message_id:r.message_id,p_plan:String(r.plan_number),p_route_date:String(r.route_date||r.loading_date)});billingSnapshot=null;await loadRoutes('routes');message('Plano liberado para escala e SAC.');}catch(e){message(e.message,true);}finally{b.disabled=false;}};return b;};foot.append(approve());tr.children[10].append(document.createElement('br'),approve());
     }
     foot.append(details);card.append(head,make('program-mobile-driver',r.route_name||'Rota não informada'),make('program-mobile-meta',[weight(r.summary_weight),r.delivery_count+' entregas','Londrina / PR'].join(' · ')),foot);
-    const planText=make('plan-whatsapp-wrap',r.plan_number);programBranchIdentity(card,'LONDRINA');tr.children[0].replaceChildren(planText,card);
+    const planText=make('plan-whatsapp-wrap',r.plan_number);tr.children[0].replaceChildren(planText,card);routeBranchIdentity(tr,card,'LONDRINA',false);
    });
    note.textContent=plans.length+' rota(s) em preparação. Consulta gerencial e rascunho de negociação; sem escala, contabilização ou pagamento. Ao selecionar Londrina, todos os planos pendentes aparecem para aprovação mesmo com filtro de data; a data original de carregamento é preservada. Tarifas ausentes ou zeradas ficam pendentes; nenhum valor é lançado.';
    box.classList.remove('hidden');
@@ -793,16 +837,16 @@ async function loadRoutes(which){
    btn.onclick=()=>openComplementPopup(btn,r.plan_number,full==='—'?'':full,r.id,which);
    complementCell.append(btn);
   }
-  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);if(r.sac_carryover){const carry=document.createElement('div');carry.textContent='Remanescente · '+brDate(r.route_date);carry.style.cssText='font-size:11px;font-weight:700;color:#08689e';tr.children[0].append(carry);}const action=document.createElement('button');action.type='button';action.className='sac-mobile-open';action.textContent='Abrir SAC / notas';action.onclick=()=>openPlanInvoices(r);tr.children[0].append(action);tr.children[0].classList.add('sac-mobile-plan');Array.from(tr.children).forEach((td,j)=>td.dataset.sacLabel=headers[j]);const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-mobile-details';toggle.textContent='Detalhes ▾';toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{const open=tr.classList.toggle('sac-expanded');toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Recolher ▴':'Detalhes ▾';};tr.children[0].append(toggle);
+  if(which==='sac'){const plan=document.createElement('button');plan.className='plan-link';plan.textContent=r.plan_number;plan.onclick=()=>openPlanInvoices(r);tr.children[0].textContent='';tr.children[0].append(plan);if(r.sac_carryover){const carry=document.createElement('div');carry.textContent='Remanescente · '+brDate(r.route_date);carry.className='sac-carryover-desktop';tr.children[0].append(carry);}const action=document.createElement('button');action.type='button';action.className='sac-mobile-open';action.textContent='Abrir SAC / notas';action.onclick=()=>openPlanInvoices(r);tr.children[0].append(action);tr.children[0].classList.add('sac-mobile-plan');Array.from(tr.children).forEach((td,j)=>td.dataset.sacLabel=headers[j]);const toggle=document.createElement('button');toggle.type='button';toggle.className='sac-mobile-details';toggle.textContent='Detalhes ▾';toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{const open=tr.classList.toggle('sac-expanded');toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Recolher ▴':'Detalhes ▾';};tr.children[0].append(toggle);
    const card=document.createElement('div');card.className='sac-native-card';
    const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
    const head=make('sac-native-head','');head.append(make('sac-native-plan','PLANO '+(r.plan_number||'—')),make('sac-native-date',brDate(r.route_date)));
    const driver=make('sac-native-driver',r.driver_name||'Motorista não informado');
-   const meta=make('sac-native-meta','');meta.append(make('sac-native-weight',r.gross_weight==null?'Peso não informado':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg'),make('sac-native-city',r.city||'Cidade não informada'));
+   const meta=make('sac-native-meta','');meta.append(make('sac-native-weight',r.gross_weight==null?'Peso não informado':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg'),make('sac-native-city',r.city||'Cidade não informada'),make('route-card-deliveries',r.delivery_count==null?'Entregas não informadas':r.delivery_count+' '+(Number(r.delivery_count)===1?'entrega':'entregas')));
    const footer=make('sac-native-footer','');const state=make('sac-native-status',routeDisplayStatus(r));state.dataset.status=routeDisplayStatus(r);
    const open=document.createElement('button');open.type='button';open.className='sac-native-open';open.textContent='Abrir SAC';open.onclick=()=>openPlanInvoices(r);
    const details=document.createElement('button');details.type='button';details.className='sac-native-details';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('sac-expanded');details.setAttribute('aria-expanded',String(expanded));details.textContent=expanded?'Recolher ▴':'Detalhes ▾';};
-   footer.append(state,open,details);card.append(head,driver,meta,footer);tr.children[0].append(card);tr.classList.add('sac-native-row');
+   footer.append(state,open,details);card.append(head,driver,meta);if(r.sac_carryover)card.append(make('sac-carryover-mobile','Remanescente · '+brDate(r.route_date)));card.append(footer);tr.children[0].append(card);tr.classList.add('sac-native-row');routeBranchIdentity(tr,card,r.branch_code);
   }
   const dateCell=tr.children[which==='routes'?2:3],dateButton=document.createElement('button');dateButton.className='driver-inline';dateButton.textContent=brDate(r.route_date);dateButton.title='Reprogramar com justificativa';dateButton.disabled=!r.is_active;dateButton.onclick=()=>openReschedule(r);dateCell.textContent='';dateCell.append(dateButton);
   const statusCell=tr.children[which==='routes'?12:13],pill=document.createElement('span'),status=routeDisplayStatus(r);pill.className='route-pill '+(status==='PROGRAMADO'?'programmed':status==='EMPLACAR'?'toassign':status==='NÃO EMBARCOU'?'notboarded':'other');pill.textContent=status;statusCell.textContent='';statusCell.append(pill);
@@ -875,11 +919,11 @@ async function loadRoutes(which){
    const make=(cls,value)=>{const el=document.createElement('div');el.className=cls;el.textContent=value;return el;};
    const head=make('program-mobile-head','');head.append(make('program-mobile-plan','PLANO '+(r.plan_number||'—')),make('program-mobile-date',brDate(r.route_date)));
    const name=make('program-mobile-driver',r.driver_name||'Motorista não informado');
-   const meta=make('program-mobile-meta',[r.gross_weight==null?'— kg':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg',r.city||'—',r.plate||'—'].join(' · '));
-   const foot=make('program-mobile-footer','');foot.append(make('program-mobile-status',status));
-   const action=document.createElement('button');action.type='button';action.textContent='Editar escala';action.disabled=edit.disabled;action.onclick=()=>{tr.classList.add('program-expanded');edit.click();};
+   const meta=make('program-mobile-meta',[r.city||'—',r.gross_weight==null?'— kg':Number(r.gross_weight).toLocaleString('pt-BR',{maximumFractionDigits:2})+' kg',r.delivery_count==null?'Entregas não informadas':r.delivery_count+' '+(Number(r.delivery_count)===1?'entrega':'entregas'),r.plate||'—'].join(' · '));
+   const foot=make('program-mobile-footer',''),mobileStatus=make('program-mobile-status',status);mobileStatus.dataset.status=status;foot.append(mobileStatus);
+   const action=document.createElement('button');action.type='button';action.className='program-action-primary';action.textContent='Editar escala';action.disabled=edit.disabled;action.onclick=()=>{tr.classList.add('program-expanded');edit.click();};
    const details=document.createElement('button');details.type='button';details.textContent='Detalhes ▾';details.setAttribute('aria-expanded','false');details.onclick=()=>{const expanded=tr.classList.toggle('program-expanded');details.textContent=expanded?'Recolher ▴':'Detalhes ▾';details.setAttribute('aria-expanded',String(expanded));};
-   foot.append(action,details);if(r.branch_code==='LONDRINA'&&financeOwner&&r.parent_route_id==null){const negotiate=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Negociar frete';b.onclick=()=>openLondrinaNegotiation(r).catch(e=>message(e.message,true));return b;};const combine=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Combinar planos';b.onclick=()=>openLondrinaGroup(r).catch(e=>message(e.message,true));return b;};foot.append(negotiate(),combine());driverCell.append(document.createElement('br'),negotiate(),combine());}card.append(head,name,meta,foot);programBranchIdentity(card,r.branch_code);tr.children[0].append(card);
+   foot.append(action,details);if(r.branch_code==='LONDRINA'&&financeOwner&&r.parent_route_id==null){const negotiate=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Negociar frete';b.onclick=()=>openLondrinaNegotiation(r).catch(e=>message(e.message,true));return b;};const combine=()=>{const b=document.createElement('button');b.type='button';b.className='secondary small';b.textContent='Combinar planos';b.onclick=()=>openLondrinaGroup(r).catch(e=>message(e.message,true));return b;};foot.append(negotiate(),combine());driverCell.append(document.createElement('br'),negotiate(),combine());}card.append(head,name,meta,foot);tr.children[0].append(card);routeBranchIdentity(tr,card,r.branch_code);
 
   }else{
    const sacStatusCell=tr.children[13],gmCell=tr.children[14];

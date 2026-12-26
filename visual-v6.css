@@ -1171,3 +1171,59 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #panel-routes .route-compact-filters{background:#fff!important;border-color:#e5eaf0!important}
  body:has(#panel-routes:not(.hidden)) #innova-top-kpis>.stat{border:1px solid #e2e8f0!important;border-top:1px solid #e2e8f0!important;background:#fff!important}
 }
+
+/* 5.2.9.2 — Identidade de filiais e experiência operacional (presentation only). */
+.branch-filter-wrap{display:block;margin:12px 0;min-width:0}
+.branch-filter-wrap>div:empty{display:none}
+.branch-filter-wrap label{margin:0 0 6px;color:#526b82;font-size:12px;font-weight:600}
+.branch-select-native{display:none!important}
+.branch-switch{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;align-items:center}
+.branch-switch .branch-option{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:7px 15px;background:#fff;color:#314c66;border:1px solid #d9e3ed;border-radius:8px;box-shadow:none;font-size:12px;font-weight:600;white-space:nowrap;transition:background .15s,border-color .15s}
+.branch-switch .branch-option::before{content:"";display:block;width:8px;height:8px;flex:none;border-radius:50%;background:#a0aec0}
+.branch-switch .branch-option[data-value="SUMARE"]::before{background:#a7b900}
+.branch-switch .branch-option[data-value="LONDRINA"]::before{background:#1495d1}
+.branch-switch .branch-option[aria-pressed="true"]{background:#09294b;color:#fff;border-color:#09294b}
+.branch-switch .branch-option[aria-pressed="true"][data-value=""]::before{background:#ffc658}
+.branch-switch .branch-option:not(:disabled):hover{border-color:#7191b0;transform:none}
+.branch-switch .branch-option:focus-visible{outline:2px solid #1479ba;outline-offset:2px}
+.branch-switch .branch-option:disabled{opacity:.65;cursor:wait}
+#route-table tr[data-branch],#sac-table tr[data-branch],#route-preview-table tr[data-branch]{--branch-accent:#9aa9ba;--branch-ink:#4b6179;--branch-bg:#f0f4f8}
+:is(#route-table,#sac-table,#route-preview-table) tr[data-branch="SUMARE"]{--branch-accent:#a7b900;--branch-ink:#536500;--branch-bg:#f4f7e6}
+:is(#route-table,#sac-table,#route-preview-table) tr[data-branch="LONDRINA"]{--branch-accent:#1495d1;--branch-ink:#075e8c;--branch-bg:#e9f5fc}
+.branch-label{color:var(--branch-ink,#4b6179);font-size:10px;font-weight:650;line-height:1.35;letter-spacing:.01em}
+.branch-label-desktop{display:block;margin-top:4px;white-space:nowrap}
+.branch-label-mobile{align-self:flex-start;padding:2px 7px;border-radius:5px;background:var(--branch-bg,#f0f4f8)}
+.sac-carryover-desktop,.sac-carryover-mobile{font-size:11px;font-weight:600;color:#08689e}
+.sac-carryover-mobile{align-self:flex-start;background:#e9f5fc;padding:3px 7px;border-radius:5px}
+@media(min-width:741px){
+ :is(#route-table,#sac-table,#route-preview-table) tbody tr[data-branch]>td:first-child{border-inline-start:4px solid var(--branch-accent);padding-inline-start:10px!important}
+}
+@media(max-width:740px){
+ #panel-routes .branch-filter-wrap,#panel-sac .branch-filter-wrap{margin:8px 0 10px}
+ .branch-switch{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:5px}
+ .branch-switch .branch-option{min-width:0;width:100%!important;min-height:44px!important;padding:6px 3px!important;font-size:11px!important;white-space:normal;line-height:1.2;gap:5px}
+ .branch-switch .branch-option::before{width:7px;height:7px}
+ .branch-label-desktop,.sac-carryover-desktop{display:none!important}
+ :is(#route-table,#route-preview-table) tr.program-mobile-row[data-branch],#sac-table tbody tr.sac-native-row[data-branch]{border-inline-start:4px solid var(--branch-accent)!important;border-radius:10px!important;box-shadow:none!important;padding:10px!important}
+ :is(#route-table,#route-preview-table) .program-mobile-card,#sac-table .sac-native-card{gap:7px!important}
+ :is(#route-table,#route-preview-table) .program-mobile-driver,#sac-table .sac-native-driver{font-size:15px!important;font-weight:650!important;line-height:1.3!important;overflow-wrap:anywhere}
+ :is(#route-table,#route-preview-table) .program-mobile-plan,#sac-table .sac-native-plan{font-size:11px!important;font-weight:650!important;letter-spacing:.015em}
+ :is(#route-table,#route-preview-table) .program-mobile-meta,#sac-table .sac-native-meta{font-size:12px!important;line-height:1.4}
+ #sac-table .route-card-deliveries{border-left:1px solid #d6e1ed;padding-left:8px}
+ :is(#route-table,#route-preview-table) .program-mobile-footer,#sac-table .sac-native-footer{padding-top:7px!important;gap:6px!important}
+ :is(#route-table,#route-preview-table) .program-mobile-footer button,#sac-table .sac-native-footer button{min-height:44px!important;border-radius:7px!important;box-shadow:none!important}
+ #route-table .program-mobile-footer .program-action-primary,#sac-table .sac-native-footer .sac-native-open{background:#09294b!important;color:#fff!important;border:1px solid #09294b!important;font-weight:600!important}
+ #sac-table .sac-native-open::after{content:none}
+ :is(.program-mobile-status,.sac-native-status){font-size:10px!important;line-height:1.3!important;font-weight:650!important;white-space:normal;overflow-wrap:anywhere}
+ :is(.program-mobile-status,.sac-native-status)[data-status="PROGRAMADO"]{color:#176344!important;background:#e5f5ed!important}
+ :is(.program-mobile-status,.sac-native-status)[data-status="CONCLUÍDO"]{color:#176344!important;background:#e5f5ed!important}
+ :is(.program-mobile-status,.sac-native-status)[data-status="EM ROTA"]{color:#075e8c!important;background:#e9f5fc!important}
+ :is(.program-mobile-status,.sac-native-status)[data-status="EMPLACAR"],.program-mobile-status[data-status="EM PREPARAÇÃO"]{color:#8a570d!important;background:#fff1d8!important}
+ :is(.program-mobile-status,.sac-native-status)[data-status="NÃO EMBARCOU"]{color:#a33a3a!important;background:#fce9e9!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div:first-child{display:block!important;grid-column:1/-1}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div:nth-child(4){display:none!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div:last-child{grid-column:auto!important;align-self:end}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div:last-child>label{display:none!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div:nth-child(2){grid-column:auto!important}
+}
+@media(prefers-reduced-motion:reduce){.branch-switch .branch-option{transition:none}}
