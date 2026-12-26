@@ -13,17 +13,17 @@ class Element {
 }
 const main=new Element('main');main.classes.add('hidden');
 const sidebar=new Element('aside'),menu=new Element(),body=new Element('body');
-const tabs=['routes','sac','protocols','operational-summary'];sidebar.sources=Object.fromEntries(tabs.map(t=>[t,new Element()]));
+const tabs=['home','routes','sac','protocols','operational-summary'];sidebar.sources=Object.fromEntries(tabs.map(t=>[t,new Element()]));
 let observers=[];
 class MutationObserver {constructor(fn){observers.push(fn);}observe(){}}
 const document={body,createElement:tag=>new Element(tag),getElementById:id=>({'main':main,'main-sidebar':sidebar,'mobile-menu-toggle':menu}[id])};
 vm.runInNewContext(source,{document,MutationObserver});
-const nav=body.children[0], [routes,sac,protocols,summary,more]=nav.children;
+const nav=body.children[0], [home,routes,sac,protocols,summary,more]=nav.children;
 const refresh=()=>observers.forEach(fn=>fn());
 assert.equal(nav.hidden,true);
 routes.click();assert.equal(sidebar.sources.routes.clicks,0,'login cannot activate navigation');
 main.classes.delete('hidden');sidebar.sources.routes.classes.add('active');refresh();
-assert.equal(nav.hidden,false);assert.equal(routes.getAttribute('aria-current'),'page');
+assert.equal(nav.hidden,false);home.click();assert.equal(sidebar.sources.home.clicks,1);assert.equal(routes.getAttribute('aria-current'),'page');
 routes.click();assert.equal(sidebar.sources.routes.clicks,1);
 sidebar.sources.sac.classes.add('hidden');refresh();assert.equal(sac.hidden,true);sac.click();assert.equal(sidebar.sources.sac.clicks,0);
 sidebar.sources.sac.classes.delete('hidden');sidebar.sources.sac.disabled=true;refresh();assert.equal(sac.hidden,true);sac.click();assert.equal(sidebar.sources.sac.clicks,0);
@@ -32,7 +32,7 @@ protocols.click();summary.click();assert.equal(sidebar.sources.protocols.clicks,
 sidebar.sources.protocols.classes.delete('active');refresh();assert.equal(more.getAttribute('aria-current'),'page');
 more.click();assert.equal(menu.clicks,1);menu.setAttribute('aria-expanded','true');refresh();assert.equal(more.getAttribute('aria-expanded'),'true');
 main.classes.add('hidden');refresh();more.click();assert.equal(menu.clicks,1);
-assert.match(html,/design-v7\.css\?v=7\.0\.0/);assert.match(html,/navigation-v7\.js\?v=7\.0\.0/);
+assert.match(html,/design-v7\.css\?v=7\.0\.0/);assert.match(html,/navigation-v7\.js\?v=8\.1\.0/);
 assert.match(people,/design-v7\.css\?v=7\.0\.0/);assert.match(people,/v7-people/);
 for(const panel of ['routes','sac','protocols','occurrences','operational-summary','management','billing','accounts-payable']) {
  assert.match(html,new RegExp('id="panel-'+panel+'"'));

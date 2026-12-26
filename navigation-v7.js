@@ -10,7 +10,7 @@
   nav.setAttribute('aria-label','Atalhos de navegação');
   nav.hidden = true;
   const shortcuts = [
-    ['routes','Rotas'],['sac','SAC'],['protocols','Canhotos'],['operational-summary','Resumo']
+    ['home','Início'],['routes','Rotas'],['sac','SAC'],['protocols','Canhotos'],['operational-summary','Resumo']
   ].map(([tab,label]) => {
     const source = sidebar.querySelector('[data-tab="'+tab+'"]');
     if (!source) return null;

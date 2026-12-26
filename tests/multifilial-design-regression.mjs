@@ -180,6 +180,53 @@ try {
     assert.ok(visual.bounds&&visual.actions&&visual.hidden,panel+' V8.0 layout '+width);
    }
  }
+ // Actual Home render logic, with isolated fixtures (never production data).
+ await page.addStyleTag({content:readFileSync(new URL('../home-v81.css',import.meta.url),'utf8')});
+ await page.evaluate(()=>{
+  for(const p of document.querySelectorAll('.data-panel'))p.classList.toggle('hidden',p.id!=='panel-home');
+  document.querySelector('#who').textContent='michel.barbosa@innovasl.com.br';
+  for(const sel of ['#people-nav','[data-tab="management"]','[data-tab="billing"]']){
+   const el=document.querySelector(sel);el.classList.add('hidden');el.disabled=true;
+  }
+ });
+ const homeStart=source.indexOf('// V8.1 — read-only'),homeEnd=source.indexOf('// V7.3 — separate');
+ const pureHome=readFileSync(new URL('../lib/home-v81.mjs',import.meta.url),'utf8').replaceAll('export function','function');
+ const pureTower=readFileSync(new URL('../lib/control-tower-v73.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
+ await page.addScriptTag({content:`(()=>{
+  const $=id=>document.getElementById(id);
+  ${pureHome}
+  ${pureTower}
+  const towerScope=scopedRoutes,towerAnalyze=analyzeRoutes,towerCategories=categories;
+  const coreBranchName=code=>code;
+  const today=()=> '2026-12-26',routeDisplayStatus=r=>r.route_status,topNum=n=>String(n);
+  const coreBranchOptions=(el,items,all)=>{let prev=el.value;el.replaceChildren();if(all)el.add(new Option('Todas',''));for(const b of items)el.add(new Option(b.name,b.code));if([...el.options].some(o=>o.value===prev))el.value=prev;};
+  let coreContext={can_select_branch:false,branch_code:'SUMARE',branches:[{code:'SUMARE',name:'Sumaré'}]};
+  let tab='home',fail=false,towerSnapshot=null,towerShown=0;
+  const rows=[{id:1,branch_code:'SUMARE',route_status:'CONCLUÍDO'},{id:2,branch_code:'SUMARE',route_status:'EMPLACAR'},{id:3,branch_code:'LONDRINA',route_status:'EM ROTA'}].map(r=>({...r,is_active:true,route_date:today(),plan_number:String(r.id),city:'Cidade',delivery_count:3}));
+  async function v13FetchAll(){if(fail)throw Error('fixture offline');return rows;}
+  async function showTab(t){tab=t;}
+  function towerRender(){}
+  function message(){}
+  ${source.slice(homeStart,homeEnd)}
+  window.homeFixture={load:loadHome,fail:()=>{fail=true;},tab:()=>tab};
+ })();`});
+ await page.evaluate(()=>homeFixture.load());
+ assert.equal(await page.locator('#home-progress-value').textContent(),'50%');
+ assert.equal(await page.locator('#home-kpis .home-kpi').first().locator('strong').textContent(),'2');
+ assert.equal(await page.locator('#home-branch').isDisabled(),true);
+ assert.equal(await page.locator('#home-shortcuts .home-shortcut').filter({hasText:'Faturamento'}).count(),0);
+ assert.equal(await page.locator('#home-alerts .home-alert').filter({hasText:'A emplacar'}).count(),1);
+ for(const width of [320,390,440,740,1024,1440]){
+  await page.setViewportSize({width,height:900});
+  const fits=await page.locator('#panel-home').evaluate(p=>{
+    const rect=p.getBoundingClientRect();
+    return [...p.querySelectorAll('.home-hero,.home-shortcut,.home-kpi,.home-alert,.home-scope select')].every(el=>{const g=el.getBoundingClientRect();return g.left>=rect.left-1&&g.right<=rect.right+1;});
+  });
+  assert.ok(fits,'Home element bounds '+width);
+ }
+ await page.evaluate(()=>{homeFixture.fail();return homeFixture.load();});
+ assert.equal(await page.locator('#home-progress-value').textContent(),'—');
+ assert.match(await page.locator('#home-status').textContent(),/indisponível/);
  assert.deepEqual(errors,[]);
  if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,fullPage:true});
  console.log('Multifilial design regression OK: branch selection, permissions, reload lock, color labels, filter access and 8 viewport widths (320–1440px).');
