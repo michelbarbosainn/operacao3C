@@ -680,17 +680,20 @@ function sacRouteMatchesInvoice(route,invoice){
   return expected.map(p=>({plan:p,loading_on:null,owner:p===plan}));
  }
  function renderLondrinaRevenueReview(review){
-  const money=londrinaDecisionMoney;
+  const money=londrinaDecisionMoney,single=review.rows.length===1;
   const rows=review.rows.map(row=>{
    const attributes=[row.city,row.mode,row.profile,row.band==null?'':'Faixa '+row.band,row.deliveries==null?'':row.deliveries+' '+(Number(row.deliveries)===1?'entrega':'entregas')].filter(Boolean).join(' · ');
-   return '<div class="londrina-revenue-row"><div><strong>'+esc(row.plan)+'</strong>'+(row.owner&&review.rows.length>1?'<small class="londrina-revenue-owner">Principal</small>':'')+'<span class="londrina-revenue-meta">'+esc(attributes||'Detalhes tarifários indisponíveis')+'</span>'+(row.tariffSource==='FIORINO_FRACIONADO'?'<span class="londrina-revenue-source">Receita: tabela FIORINO fracionado</span>':'')+'</div><div class="londrina-revenue-value'+(row.cents===null?' is-pending':'')+'">'+(row.cents===null?'<strong>—</strong><small>'+esc(row.issue)+'</small>':'<strong>'+esc(money(row.cents/100))+'</strong>')+'</div></div>';
+   const plan='<strong class="londrina-revenue-plan">'+esc(row.plan)+'</strong>'+(row.owner&&!single?'<small class="londrina-revenue-owner">Principal</small>':'');
+   const detail='<span class="londrina-revenue-meta">'+esc(attributes||'Detalhes tarifários indisponíveis')+'</span>'+(row.tariffSource==='FIORINO_FRACIONADO'?'<span class="londrina-revenue-source">Receita: tabela FIORINO fracionado</span>':'');
+   const amount='<div class="londrina-revenue-value'+(row.cents===null?' is-pending':'')+'">'+(row.cents===null?'<strong>—</strong><small>'+esc(row.issue)+'</small>':'<strong>'+esc(money(row.cents/100))+'</strong>')+'</div>';
+   return '<div class="londrina-revenue-row'+(single?' is-single':'')+'"><div>'+(single?'':plan)+detail+(single&&row.cents===null?'<span class="londrina-revenue-issue">'+esc(row.issue)+'</span>':'')+'</div>'+(single?'':amount)+'</div>';
   }).join('');
   const total=review.total===null?'—':money(review.total/100);
   let notice='';
   if(review.pending)notice='<p class="londrina-revenue-warning">Receita não confirmada em '+review.pending+' de '+review.rows.length+' plano(s). '+(review.subtotal>0?'Subtotal identificado: '+esc(money(review.subtotal/100))+'. ':'')+'A margem do conjunto permanece pendente.</p>';
   if(!review.consistent&&!review.pending)notice='<p class="londrina-revenue-warning">A soma tarifária não coincide com a receita da negociação. Revise a referência antes de utilizar a margem.</p>';
   if(!review.rows.length)notice='<p class="londrina-revenue-warning">Não foi possível identificar os planos do grupo. Receita e margem pendentes.</p>';
-  return '<section class="londrina-revenue-review" aria-label="Receita pela tabela de fretes"><div class="londrina-revenue-heading"><h3>Receita pela tabela de fretes</h3>'+(review.version?'<small>'+esc(review.version)+'</small>':'')+'</div>'+rows+'<div class="londrina-revenue-total"><span>Receita preliminar '+(review.rows.length>1?'combinada':'do plano')+'</span><strong>'+esc(total)+'</strong></div>'+notice+'</section>';
+  return '<section class="londrina-revenue-review" aria-label="Receita pela tabela de fretes"><div class="londrina-revenue-heading"><div><h3>Receita preliminar '+(review.rows.length>1?'combinada':'do plano')+'</h3><small>Conforme tabela de fretes</small></div><strong class="londrina-revenue-hero-value">'+esc(total)+'</strong></div>'+rows+(review.version?'<details class="londrina-tariff-version"><summary>Versão da tabela</summary><small>'+esc(review.version)+'</small></details>':'')+notice+'</section>';
  }
  function londrinaDecisionMetrics(revenue,freight,extra,toll,target){
   const cents=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?Math.round(v*100):null;
@@ -757,10 +760,10 @@ function sacRouteMatchesInvoice(route,invoice){
    renderLondrinaRevenueReview(review)+
    '<div id="neg-result" role="status" aria-live="polite" aria-atomic="true"></div>'+
    '<div class="londrina-neg-inputs"><div><label for="neg-freight">Frete agregado (R$)</label><input id="neg-freight" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.freight))+'"></div><div><label for="neg-extra">Adicionais (R$)</label><input id="neg-extra" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.complement))+'"></div></div>'+
-   '<label for="neg-reason">Justificativa dos adicionais</label><input id="neg-reason" maxlength="500" value="'+esc(data.reason||'')+'">'+
-   '<label for="neg-city">Município de referência do pedágio (destinos do plano)</label><select id="neg-city"><option value="">Selecionar município</option>'+cities.map(c=>'<option value="'+esc(c.ibge)+'"'+(c.ibge===data.toll_ibge?' selected':'')+'>'+esc(c.city)+'</option>').join('')+'</select>'+
-   '<p id="neg-toll" role="status"></p><div id="neg-register" class="hidden"><label for="neg-toll-amount">Cadastrar pedágio no catálogo Londrina (R$)</label><div class="row"><input id="neg-toll-amount" type="number" min="0" max="100000" step="0.01" inputmode="decimal"><button class="secondary" type="button" id="neg-toll-save">Cadastrar</button></div></div>'+
-   '<label for="neg-target">Margem direta desejada (%) · simulação opcional</label><input id="neg-target" type="number" min="0" max="100" step="0.1" placeholder="Ex.: 20">'+
+   '<div class="londrina-neg-field"><label for="neg-reason">Justificativa dos adicionais</label><textarea id="neg-reason" maxlength="500" rows="2">'+esc(data.reason||'')+'</textarea></div>'+
+   '<div class="londrina-neg-field"><label for="neg-city">Município de pedágio <small>(destinos do plano)</small></label><select id="neg-city"><option value="">Selecionar município</option>'+cities.map(c=>'<option value="'+esc(c.ibge)+'"'+(c.ibge===data.toll_ibge?' selected':'')+'>'+esc(c.city)+'</option>').join('')+'</select>'+
+   '<p id="neg-toll" role="status"></p><div id="neg-register" class="hidden"><label for="neg-toll-amount">Cadastrar pedágio no catálogo Londrina (R$)</label><div class="row"><input id="neg-toll-amount" type="number" min="0" max="100000" step="0.01" inputmode="decimal"><button class="secondary" type="button" id="neg-toll-save">Cadastrar</button></div></div></div>'+
+   '<div class="londrina-neg-field londrina-neg-target"><label for="neg-target">Meta de margem (%) <small>Opcional</small></label><input id="neg-target" type="number" min="0" max="100" step="0.1" placeholder="Ex.: 20" inputmode="decimal"></div>'+
    '<p class="londrina-decision-caption">'+(operational?'Salvar registra o custo negociado; não realiza pagamento automático.':'Rascunho gerencial: não autoriza pagamentos nem contabilização.')+' Receita e margem diretas são preliminares, sem ICMS, demais tributos ou despesas administrativas.</p></div>';
   modal('Negociação de frete · Londrina','Plano '+route.plan_number+' · '+brDate(route.route_date||route.loading_date||route.loading_on),html,async()=>{
    if(coreContext!==ctx||!financeOwner)throw Error('Sessão alterada');

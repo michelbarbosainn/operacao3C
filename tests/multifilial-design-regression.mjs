@@ -90,8 +90,32 @@ try {
  assert.equal(await page.locator('#route-search').isVisible(),true);
  assert.equal(await page.locator('#route-date').isVisible(),true);
  assert.equal(await page.locator('#route-driver').isVisible(),false);
+ // Replicate the visible production toolbar and sync status; no network or real data.
+ await page.evaluate(()=>{
+   document.querySelector('#londrina-sync-btn').classList.remove('hidden');
+   const toggle=document.createElement('button');toggle.className='secondary program-mobile-toggle';toggle.textContent='Filtros';
+   document.querySelector('#panel-routes>.head>.row').append(toggle);
+   const sync=document.querySelector('#londrina-sync-info');sync.classList.remove('hidden');sync.textContent='Automática a cada 6h · Última: 25/12/2026, 18:00:11 · OK · 0 plano(s) aguardando aprovação';
+ });
+ for(const width of [320,375,390,414,440,740]){
+   await page.setViewportSize({width,height:844});
+   const measure=await page.evaluate(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const head=rect('#panel-routes>.head'),title=rect('#panel-routes>.head h1'),actions=rect('#panel-routes>.head>.row'),sync=rect('#londrina-sync-info'),date=rect('#route-date'),search=rect('#route-search');
+    return {titleGap:actions.top-title.bottom,statusGap:sync.top-actions.bottom,headerHeight:head.height,dateWidth:date.width,searchWidth:search.width,dateRight:date.right,searchLeft:search.left,searchTop:search.top,dateTop:date.top};
+   });
+   assert.ok(measure.titleGap<=14&&measure.titleGap>=0,'title/action spacing at '+width);
+   assert.ok(measure.statusGap<=16&&measure.statusGap>=0,'action/status spacing at '+width);
+   assert.ok(measure.headerHeight<=105,'compact header at '+width);
+   assert.ok(measure.dateWidth>=110&&measure.dateWidth<=134,'date width at '+width);
+   assert.ok(measure.searchWidth>measure.dateWidth,'search wider than date at '+width);
+   assert.ok(Math.abs(measure.searchTop-measure.dateTop)<4,'search/date aligned at '+width);
+   assert.ok(measure.dateRight<=width&&measure.searchLeft>=0,'filter bounds at '+width);
+ }
+ await page.setViewportSize({width:390,height:844});
  await page.locator('#panel-routes .route-compact-filters').evaluate(e=>e.classList.add('program-filters-expanded'));
  assert.equal(await page.locator('#route-driver').isVisible(),true);
+ assert.ok(await page.locator('#route-driver').evaluate((e)=>e.getBoundingClientRect().width>document.querySelector('#route-request-date').getBoundingClientRect().width),'driver wider than requested date');
  assert.equal(await page.locator('#route-status-menu').isVisible(),true);
  assert.deepEqual(errors,[]);
  if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,fullPage:true});

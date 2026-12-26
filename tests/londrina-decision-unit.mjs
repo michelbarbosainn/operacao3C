@@ -24,6 +24,14 @@ assert.equal(metrics(good.revenue,600,0,40,20).ceiling,1240);
 const approved=response(members.map(m=>({...tariff(m.plan,1056),tariff_source:'FIORINO_FRACIONADO'})));
 const confirmed=review(members,approved,2112);
 assert.equal(confirmed.revenue,2112);
+const single=review([members[0]],approved,1056);
+const singleMarkup=render(single);
+assert.equal((singleMarkup.match(/1\.056,00/g)||[]).length,1,'single plan revenue displayed only once');
+assert.match(singleMarkup,/Receita: tabela FIORINO fracionado/);
+assert.match(singleMarkup,/Versão da tabela/);
+assert.equal((render(confirmed).match(/1\.056,00/g)||[]).length,2,'both group revenues preserved');
+assert.equal((render(confirmed).match(/2\.112,00/g)||[]).length,1,'group total displayed once');
+
 assert.match(render(confirmed),/Receita: tabela FIORINO fracionado/);
 const groupMetrics=metrics(confirmed.revenue,600,0,40,20);
 assert.equal(groupMetrics.cost,640);assert.equal(groupMetrics.contribution,1472);
