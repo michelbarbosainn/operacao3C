@@ -1,3 +1,4 @@
+import {notificationEntries,syncNotification} from './lib/notifications-v82.mjs?v=8.2.0';
 import {homePeriod,homeMetrics,homeGreeting} from './lib/home-v81.mjs?v=8.1.0';
 import {financialEvidence} from './lib/financial-intelligence-v76.mjs?v=7.6.0';
 import {route360Evidence, uniqueEvidence as route360Unique} from './lib/route360-v74.mjs?v=7.4.0';
@@ -47,7 +48,7 @@ async function enter(user){
   $('finance-params-nav').classList.toggle('hidden',!financeAdmin);
   $('login-panel').classList.add('hidden');
   $('main').classList.remove('hidden');
-  $('logout').classList.remove('hidden');$('global-search-header').classList.remove('hidden');
+  $('logout').classList.remove('hidden');$('global-search-header').classList.remove('hidden');$('notification-bell').classList.remove('hidden');
   $('message').classList.add('hidden');
   try{await loadCoreContext();}catch(e){message('Não foi possível validar o vínculo da filial: '+e.message,true);}
   // As consultas são independentes da autenticação e não devem forçar novo login.
@@ -82,7 +83,7 @@ const topKpiTemplates={
 function topKpiRender(t){
  if(t!==tab)return;
  const top=$('innova-top-kpis'), billing=$('billing-stats'), home=$('billing-stats-home');
- top?.classList.toggle('hidden',t==='control-tower'||t==='home');
+ top?.classList.toggle('hidden',t==='control-tower'||t==='home'||t==='notifications');
  if(t==='billing'){
   if(top&&billing){top.classList.add('billing-summary-top');top.replaceChildren(billing);}
   return;
@@ -100,7 +101,7 @@ const topNum=n=>Number(n||0).toLocaleString('pt-BR');
 
 async function refreshMetrics(){const day=$('availability-date').value||today();const [a,driverData]=await Promise.all([rpc('pcd_dashboard'),rpc('pcd_v8_drivers',{p_date:day})]);drivers=driverData;if($('metric-routes'))$('metric-routes').textContent=a.total_routes;if($('metric-drivers'))$('metric-drivers').textContent=drivers.length;if($('metric-available'))$('metric-available').textContent=drivers.filter(d=>d.day_status==='DISPONIVEL').length;if($('metric-assigned'))$('metric-assigned').textContent=drivers.filter(d=>d.day_status==='PROGRAMADO').length;topKpiUpdate('import',[topNum(a.total_routes),topNum(drivers.length),topNum(drivers.filter(d=>d.day_status==='DISPONIVEL').length),topNum(drivers.filter(d=>d.day_status==='PROGRAMADO').length),'—','—']);}
 async function showTab(t){const start=performance.now();try{return await showTabMeasured(t);}finally{perfRecord('tab:'+t,start,null);}}
-async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='import-sources'&&coreContext?.role!=='ADMIN'){message('Cadastro de origens restrito à administração.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['home','control-tower','import','routes','billing','finance-params','availability','driver-catalog','import-sources','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='home')await loadHome();if(t==='control-tower')await loadControlTower();if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='import-sources')await loadSourceCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
+async function showTabMeasured(t){if(t!=='accounts-payable'&&$('pay-queue-modal').classList.contains('cp-standalone'))$('pay-queue-modal').classList.add('hidden');if((t==='billing'||t==='management'||t==='accounts-payable')&&!financeOwner){message('Acesso financeiro e gerencial exclusivo do usuário autorizado.',true);return;}if(t==='import-sources'&&coreContext?.role!=='ADMIN'){message('Cadastro de origens restrito à administração.',true);return;}if(t==='finance-params'&&$('finance-params-nav').classList.contains('hidden')){message('Acesso restrito ao administrador.',true);return;}tab=t;topKpiRender(t);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===t));for(const x of ['home','notifications','control-tower','import','routes','billing','finance-params','availability','driver-catalog','import-sources','sac','protocols','occurrences','recipients','reasons','operational-summary','management','calendar','accounts-payable'])$('panel-'+x).classList.toggle('hidden',x!==t);try{if(t==='home')await loadHome();if(t==='notifications')await loadNotifications();if(t==='control-tower')await loadControlTower();if(t==='operational-summary')await loadOperationalSummary();if(t==='billing')await loadBilling();if(t==='accounts-payable')await payQueueOpen();if(t==='management')await loadManagement();if(t==='finance-params')await loadFinanceParams();if(t==='availability')await loadAvailability();if(t==='driver-catalog')await loadDriverCatalog();if(t==='import-sources')await loadSourceCatalog();if(t==='routes'||t==='sac')await loadRoutes(t);if(t==='occurrences')await loadOccurrences();if(t==='protocols')window.dispatchEvent(new Event('innova-protocols-open'));if(t==='recipients')await loadRecipients();if(t==='reasons')await loadReasons();if(t==='calendar')await loadCalendar();}catch(e){message(e.message,true);}}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 // Compact mobile toolbar labels preserve the complete accessible action names.
 function setProgramToolbarLabel(button,full,compact){
@@ -2001,7 +2002,7 @@ async function loadHome(){
  const current=()=>generation===homeGeneration&&context===coreContext&&tab==='home';
  const branch=$('home-branch'),period=$('home-period');
  $('home-greeting').textContent=homeGreeting($('who').textContent,Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())));
- homeShortcutRender();homeClear();$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
+ homeShortcutRender();homeClear();if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
  $('home-status').textContent='Consultando rotas autorizadas…';
  try{
   if(!context||(!context.can_select_branch&&!context.branch_code))throw Error('Vínculo de filial não validado.');
@@ -2011,7 +2012,7 @@ async function loadHome(){
   $('home-scope-label').textContent=filters.branch?coreBranchName(filters.branch):'Todas as filiais autorizadas';
   const rows=await v13FetchAll('',context.can_select_branch?(filters.branch||null):null,period.value==='today'?filters.start:null);
   if(!current())return;
-  const result=towerAnalyze(towerScope(rows,context,filters),today(),routeDisplayStatus),m=homeMetrics(result.entries);
+  const result=towerAnalyze(towerScope(rows,context,filters),today(),routeDisplayStatus),m=homeMetrics(result.entries);if(typeof notificationBadge==='function')notificationBadge(result.exceptions.length,filters);
   $('home-progress-value').textContent=m.completion==null?'—':m.completion.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   $('home-progress-caption').textContent=m.total?topNum(m.completed)+' de '+topNum(m.total)+' rotas concluídas · não representa entregas individuais':'Nenhuma rota no período.';
   $('home-progress-bar').style.width=(m.completion??0)+'%';
@@ -2024,6 +2025,58 @@ async function loadHome(){
  finally{if(current()){$('home-refresh').disabled=false;branch.disabled=!context?.can_select_branch;period.disabled=false;}}
 }
 $('home-refresh').onclick=$('home-branch').onchange=$('home-period').onchange=()=>loadHome();
+
+// V8.2 — scoped operational alerts, not a push delivery service or persistent inbox.
+let notifyGeneration=0,notifySnapshot=null,notifyShown=25;
+function notificationBadge(count,filters){
+ const badge=$('notification-badge'),bell=$('notification-bell');
+ badge.hidden=count==null||count===0;badge.textContent=count>99?'99+':count==null?'':String(count);
+ const label=count==null?'Central de notificações':('Notificações: '+topNum(count)+' rotas com alertas na última consulta · '+(filters.branch?coreBranchName(filters.branch):'Filiais autorizadas')+' · '+opsDateLabel(filters.start,filters.end));
+ bell.setAttribute('aria-label',label);bell.title=label;
+}
+function notifyRender(){
+ if(!notifySnapshot)return;
+ const {result,filters,sync,at}=notifySnapshot,category=$('notify-category').value,entries=notificationEntries(result,category);
+ $('notify-status').textContent=topNum(entries.length)+' de '+topNum(result.exceptions.length)+' rotas com alertas · '+opsDateLabel(filters.start,filters.end)+' · '+at.toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
+ const host=$('notify-list');host.replaceChildren();
+ if(!entries.length)host.append(homeNode('p','','Nenhum alerta nesta seleção.'));
+ for(const e of entries.slice(0,notifyShown)){
+  const r=e.route,card=homeNode('article','notify-item');card.dataset.tone=e.reasons.quality?'danger':'warning';
+  card.append(homeNode('strong','',(r.plan_number||'Plano não informado')+' · '+(r.city||'Cidade não informada')),homeNode('small','',coreBranchName(r.branch_code)+' · '+brDate(e.date)+' · '+e.status));
+  const tags=homeNode('div','notify-tags');
+  for(const [key,label,tone] of towerCategories){if(!e.reasons[key])continue;const chip=homeNode('span','notify-tag',label);chip.dataset.tone=tone;tags.append(chip);}
+  card.append(tags,route360Button(r));host.append(card);
+ }
+ $('notify-more').classList.toggle('hidden',entries.length<=notifyShown);
+ const box=$('notify-sync');box.classList.toggle('hidden',sync===undefined);box.replaceChildren();
+ if(sync!==undefined){const verdict=syncNotification(sync);box.dataset.tone=verdict.tone;box.append(homeNode('strong','','Sincronização Londrina'),homeNode('span','',verdict.label),homeNode('small','',verdict.pending===null?'Aprovações pendentes: indisponível':topNum(verdict.pending)+' planos aguardando aprovação'));}
+}
+async function loadNotifications(){
+ const generation=++notifyGeneration,context=coreContext,current=()=>generation===notifyGeneration&&context===coreContext&&tab==='notifications';
+ const branch=$('notify-branch'),period=$('notify-period'),category=$('notify-category'),selected=category.value;
+ notifySnapshot=null;notifyShown=25;notificationBadge(null);$('notify-refresh').disabled=true;branch.disabled=true;period.disabled=true;
+ $('notify-list').replaceChildren();$('notify-sync').classList.add('hidden');$('notify-more').classList.add('hidden');$('notify-status').textContent='Consultando alertas autorizados…';
+ category.replaceChildren(new Option('Todos os alertas','all'),...towerCategories.map(([key,label])=>new Option(label,key)));
+ if([...category.options].some(o=>o.value===selected))category.value=selected;
+ try{
+  if(!context||(!context.can_select_branch&&!context.branch_code))throw Error('Vínculo de filial não validado.');
+  coreBranchOptions(branch,context.branches||[],!!context.can_select_branch);
+  if(!context.can_select_branch){if(![...branch.options].some(o=>o.value===context.branch_code))branch.add(new Option(coreBranchName(context.branch_code),context.branch_code));branch.value=context.branch_code;}
+  const filters={branch:branch.value,...homePeriod(period.value,today())};
+  const wantsSync=context.role==='ADMIN'&&(!filters.branch||filters.branch==='LONDRINA');
+  const [routes,sync]=await Promise.allSettled([v13FetchAll('',context.can_select_branch?(filters.branch||null):null,period.value==='today'?filters.start:null),wantsSync?rpc('pcd_core_londrina_sync_status'):Promise.resolve(undefined)]);
+  if(!current())return;
+  if(routes.status!=='fulfilled')throw routes.reason;
+  const result=towerAnalyze(towerScope(routes.value,context,filters),today(),routeDisplayStatus);
+  notifySnapshot={result,filters,at:new Date(),sync:wantsSync?(sync.status==='fulfilled'?sync.value??null:null):undefined};
+  notificationBadge(result.exceptions.length,filters);notifyRender();
+ }catch(e){if(current())$('notify-status').textContent='Alertas indisponíveis: '+e.message;}
+ finally{if(current()){$('notify-refresh').disabled=false;branch.disabled=!context?.can_select_branch;period.disabled=false;}}
+}
+$('notification-bell').onclick=()=>showTab('notifications');
+$('notify-refresh').onclick=$('notify-branch').onchange=$('notify-period').onchange=()=>loadNotifications();
+$('notify-category').onchange=()=>{notifyShown=25;notifyRender();};
+$('notify-more').onclick=()=>{notifyShown+=25;notifyRender();};
 
 // V7.3 — separate, read-only control tower using the same authorized route RPC.
 let towerGeneration=0,towerSnapshot=null,towerShown=25;

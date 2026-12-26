@@ -182,6 +182,7 @@ try {
  }
  // Actual Home render logic, with isolated fixtures (never production data).
  await page.addStyleTag({content:readFileSync(new URL('../home-v81.css',import.meta.url),'utf8')});
+ await page.addStyleTag({content:readFileSync(new URL('../notifications-v82.css',import.meta.url),'utf8')});
  await page.evaluate(()=>{
   for(const p of document.querySelectorAll('.data-panel'))p.classList.toggle('hidden',p.id!=='panel-home');
   document.querySelector('#who').textContent='michel.barbosa@innovasl.com.br';
@@ -192,12 +193,16 @@ try {
  const homeStart=source.indexOf('// V8.1 — read-only'),homeEnd=source.indexOf('// V7.3 — separate');
  const pureHome=readFileSync(new URL('../lib/home-v81.mjs',import.meta.url),'utf8').replaceAll('export function','function');
  const pureTower=readFileSync(new URL('../lib/control-tower-v73.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
+ const pureNotify=readFileSync(new URL('../lib/notifications-v82.mjs',import.meta.url),'utf8').replaceAll('export function','function');
  await page.addScriptTag({content:`(()=>{
   const $=id=>document.getElementById(id);
   const {homePeriod,homeMetrics,homeGreeting}=(()=>{${pureHome};return {homePeriod,homeMetrics,homeGreeting};})();
   const {towerScope,towerAnalyze,towerCategories}=(()=>{${pureTower};return {towerScope:scopedRoutes,towerAnalyze:analyzeRoutes,towerCategories:categories};})();
+  ${pureNotify}
   const coreBranchName=code=>code;
-  const today=()=> '2026-12-26',routeDisplayStatus=r=>r.route_status,topNum=n=>String(n);
+  const today=()=> '2026-12-26',routeDisplayStatus=r=>r.route_status,topNum=n=>String(n),opsDateLabel=(a,b)=>a+' — '+b,brDate=v=>v;
+  const route360Button=()=>{const b=document.createElement('button');b.textContent='Visão 360°';return b;};
+  async function rpc(){throw Error('Unexpected RPC for restricted branch');}
   const coreBranchOptions=(el,items,all)=>{let prev=el.value;el.replaceChildren();if(all)el.add(new Option('Todas',''));for(const b of items)el.add(new Option(b.name,b.code));if([...el.options].some(o=>o.value===prev))el.value=prev;};
   let coreContext={can_select_branch:false,branch_code:'SUMARE',branches:[{code:'SUMARE',name:'Sumaré'}]};
   let tab='home',fail=false,towerSnapshot=null,towerShown=0;
@@ -207,7 +212,7 @@ try {
   function towerRender(){}
   function message(){}
   ${source.slice(homeStart,homeEnd)}
-  window.homeFixture={load:loadHome,fail:()=>{fail=true;},tab:()=>tab};
+  window.homeFixture={load:loadHome,fail:()=>{fail=true;},tab:()=>tab,notify:()=>{tab='notifications';fail=false;return loadNotifications();}};
  })();`});
  await page.evaluate(()=>homeFixture.load());
  assert.equal(await page.locator('#home-progress-value').textContent(),'50%');
@@ -226,6 +231,15 @@ try {
  await page.evaluate(()=>{homeFixture.fail();return homeFixture.load();});
  assert.equal(await page.locator('#home-progress-value').textContent(),'—');
  assert.match(await page.locator('#home-status').textContent(),/indisponível/);
+ await page.evaluate(()=>{for(const p of document.querySelectorAll('.data-panel'))p.classList.toggle('hidden',p.id!=='panel-notifications');return homeFixture.notify();});
+ assert.equal(await page.locator('#notify-list .notify-item').count(),1);
+ assert.equal(await page.locator('#notify-sync').isVisible(),false);
+ assert.equal(await page.locator('#notification-badge').textContent(),'1');
+ for(const width of [320,390,440,740,1024,1440]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.locator('#panel-notifications').evaluate(p=>{const rect=p.getBoundingClientRect();return [...p.querySelectorAll('.notify-item,.notify-filters select')].every(el=>el.getBoundingClientRect().right<=rect.right+1);}), 'Notifications bounds '+width);
+ }
+
  assert.deepEqual(errors,[]);
  if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,fullPage:true});
  console.log('Multifilial design regression OK: branch selection, permissions, reload lock, color labels, filter access and 8 viewport widths (320–1440px).');

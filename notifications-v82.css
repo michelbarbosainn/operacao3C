@@ -1,0 +1,23 @@
+#notification-bell{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;width:44px;padding:7px;background:#ffffff14;border:1px solid #ffffff38;color:#fff;border-radius:9px}
+#notification-bell.hidden{display:none!important}
+#notification-badge{position:absolute;inset:0 0 auto auto;min-width:17px;height:17px;padding:0 3px;border-radius:10px;background:#f9c65c;color:#0b2745;font-size:10px;font-weight:750;line-height:17px;text-align:center}
+#notification-badge[hidden]{display:none!important}
+#panel-notifications .notify-head{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#panel-notifications h1{margin:0;font-size:clamp(20px,2vw,26px)}
+#panel-notifications .notify-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+#panel-notifications .notify-filters select{min-height:44px;width:100%;min-width:0}
+#panel-notifications .notify-status{color:var(--v8-muted);font-size:12px;overflow-wrap:anywhere}
+#panel-notifications .notify-list{display:grid;gap:7px;margin:12px 0}
+#panel-notifications .notify-item{border:1px solid var(--v8-line);border-inline-start:3px solid var(--v8-warning);border-radius:12px;padding:10px;background:white;display:grid;gap:6px;min-width:0}
+#panel-notifications .notify-item[data-tone=danger]{border-inline-start-color:var(--v8-danger)}
+#panel-notifications .notify-item strong,#panel-notifications .notify-item small{overflow-wrap:anywhere}
+#panel-notifications .notify-item small{color:var(--v8-muted)}
+#panel-notifications .notify-tags{display:flex;flex-wrap:wrap;gap:4px}
+#panel-notifications .notify-tag{font-size:11px;line-height:1.3;padding:4px 6px;border-radius:6px;background:#f7eddc;color:#805018}
+#panel-notifications .notify-tag[data-tone=danger]{background:#f7e6e6;color:#9b3636}
+#panel-notifications .notify-item button{justify-self:end;min-height:44px}
+#panel-notifications .notify-sync{border:1px solid var(--v8-line);border-radius:12px;padding:11px;display:grid;gap:5px;margin:8px 0;background:#f3f6f9}
+#panel-notifications .notify-sync.hidden{display:none!important}
+#panel-notifications .notify-sync[data-tone=warning]{border-inline-start:3px solid var(--v8-warning)}
+#panel-notifications .notify-sync[data-tone=positive]{border-inline-start:3px solid var(--v8-positive)}
+@media(max-width:740px){#notification-bell{flex:0 0 44px}#panel-notifications .notify-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#panel-notifications .notify-filters>div:last-child{grid-column:1/-1}}
