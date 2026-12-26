@@ -1624,3 +1624,85 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #sac-table .sac-native-meta>:not(:first-child){border-left:1px solid #d6e1ed;padding-left:7px;white-space:nowrap}
  #sac-table .sac-native-date{white-space:nowrap;font-variant-numeric:tabular-nums}
 }
+
+/* 5.2.9.8 — Executive Dashboard: compact periods, clear financial trend, original calculations. */
+#panel-management .management-period-options{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#panel-management .management-period-options button{margin:0;width:auto;min-height:36px;height:auto;padding:6px 12px;border:1px solid #d5e0eb;border-radius:7px;background:#fff;color:#244a6d;font-size:12px;font-weight:600;box-shadow:none;white-space:normal}
+#panel-management .management-period-options button[aria-pressed="true"]{background:#0b2b4d;color:#fff;border-color:#0b2b4d}
+#panel-management .management-period-options button:focus-visible{outline:2px solid #17619a;outline-offset:2px}
+#panel-management .management-date-filter{width:100%;max-width:132px;min-width:0}
+#panel-management .management-date-wrap{position:relative;width:100%;min-width:0}
+#panel-management .management-date-display{display:none}
+#panel-management .management-filters label{line-height:1.25;margin:0 0 4px}
+#panel-management .management-filters [data-management-field="driver"]{min-width:0}
+#panel-management #management-clear{min-width:0}
+@media(min-width:1251px){
+ #panel-management .management-filters{grid-template-columns:132px 132px minmax(175px,1.6fr) minmax(90px,.75fr) minmax(140px,1.1fr) max-content;grid-template-areas:"period period period period period period" "from to driver profile city clear"}
+}
+@media(min-width:741px) and (max-width:1250px){
+ #panel-management .management-filters{grid-template-columns:132px 132px minmax(0,1fr);grid-template-areas:"period period period" "from to driver" "profile city clear"}
+}
+@media(min-width:741px){
+ #panel-management .management-period-options{grid-area:period}
+ #panel-management [data-management-field="from"]{grid-area:from}
+ #panel-management [data-management-field="to"]{grid-area:to}
+ #panel-management [data-management-field="driver"]{grid-area:driver}
+ #panel-management [data-management-field="profile"]{grid-area:profile}
+ #panel-management [data-management-field="city"]{grid-area:city}
+ #panel-management #management-clear{grid-area:clear}
+}
+.management-trend{min-width:0;margin:15px 0 0;padding:13px 14px;background:#fff;border:1px solid #dce5ed;border-radius:10px;--trend-date:92px;--trend-number:132px;--trend-gap:10px}
+.management-trend-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.management-trend-head h2{font-size:16px;font-weight:650;line-height:1.3;letter-spacing:-.01em;color:#173a5c;margin:0}
+.management-trend-head>span{font-size:11px;color:#526b82}
+.management-trend-list{list-style:none;margin:0;padding:0;display:grid;gap:1px}
+.management-trend-row{display:grid;grid-template-columns:var(--trend-date) minmax(0,1fr) var(--trend-number);align-items:center;gap:var(--trend-gap);padding:6px 0;min-width:0;border-bottom:1px solid #edf1f5;color:#173a5c}
+.management-trend-row:last-child{border:0}
+.management-trend-date{display:grid;gap:2px;min-width:0;font-size:12px;font-variant-numeric:tabular-nums}
+.management-trend-date small{color:#89580b;font-size:10px}
+.management-trend-track{position:relative;min-width:0;background:#f0f4f8;height:16px;border-radius:4px;overflow:hidden}
+.management-trend-track:after{content:"";position:absolute;inset:0 auto 0 50%;width:1px;background:#a7bacb;z-index:1}
+.management-trend-bar{position:absolute;top:3px;height:10px;background:#147b5b;border-radius:3px}
+.management-trend-row[data-tone="negative"] .management-trend-bar{background:#b74949}
+.management-trend-row strong{min-width:0;color:#173a5c;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;font-weight:650;overflow-wrap:anywhere}
+.management-trend-row[data-tone="negative"] strong{color:#a33a3a}
+.management-trend-row[data-tone="positive"] strong{color:#176344}
+.management-trend-legend{display:flex;justify-content:space-between;gap:4px;color:#526b82;font-size:10px;margin:0 calc(var(--trend-number) + var(--trend-gap)) 3px calc(var(--trend-date) + var(--trend-gap));font-variant-numeric:tabular-nums}
+.management-trend-legend>span:first-child{color:#a33a3a}
+.management-trend-legend>span:last-child{color:#176344}
+@media(max-width:740px){
+ #panel-management{padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
+ #panel-management>.head{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-rows:max-content!important;align-items:center!important;align-content:start!important;gap:6px!important;height:auto!important;min-height:0!important;margin:0 0 7px!important;padding:3px 2px 0!important}
+ #panel-management>.head>div{min-width:0}
+ #panel-management>.head h1{font-size:19px!important;line-height:1.25!important;margin:0!important}
+ #panel-management>.head p{font-size:11px!important;line-height:1.35!important;margin:3px 0 0!important}
+ #panel-management>.head #management-refresh{height:auto!important;min-height:44px!important;max-width:104px;font-size:12px!important;padding:6px 8px!important}
+ #panel-management .management-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:max-content;align-content:start;gap:7px!important;padding:8px!important;margin:6px 0 8px!important}
+ #panel-management .management-period-options{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ #panel-management .management-period-options button{width:100%;min-height:44px;font-size:11px;line-height:1.2;padding:4px 3px}
+ #panel-management [data-management-field="from"]{grid-column:1;grid-row:2}
+ #panel-management [data-management-field="to"]{grid-column:2;grid-row:2}
+ #panel-management .management-date-filter{max-width:132px}
+ #panel-management .management-date-wrap{height:44px}
+ #panel-management .management-date-wrap input[type=date]{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0;z-index:1;cursor:pointer}
+ #panel-management .management-date-display{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;height:44px;border:1px solid #d6e1ed;border-radius:8px;background:white;padding:5px 6px;color:#24445f;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+ #panel-management .management-date-wrap:focus-within .management-date-display{outline:2px solid #17619a;outline-offset:1px}
+ #panel-management .management-filter-toggle{grid-row:3}
+ #panel-management #management-clear{grid-row:3}
+ #panel-management .management-filters-expanded #management-extra-filters{grid-row:4;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #panel-management #management-extra-filters [data-management-field="driver"],#panel-management #management-extra-filters [data-management-field="city"]{grid-column:1/-1}
+ #panel-management #management-extra-filters [data-management-field="profile"]{grid-column:1/-1}
+ #panel-management #management-info{margin-bottom:9px}
+ #panel-management .management-kpi-primary .management-kpi{min-height:0;padding:9px!important}
+ #panel-management .management-kpi-primary .management-kpi strong{font-size:clamp(15px,3.7vw,19px);margin-top:auto}
+ #panel-management .management-kpi-secondary .management-kpi{min-height:0}
+ #panel-management .management-branch-comparison{margin-top:13px}
+ .management-trend{margin-top:12px;padding:10px 9px;--trend-date:78px;--trend-number:96px;--trend-gap:5px}
+ .management-trend-head h2{font-size:15px}
+ .management-trend-legend{margin:0 0 3px;justify-content:flex-end;gap:10px}
+ .management-trend-row{padding:6px 0}
+ .management-trend-date{font-size:11px}
+ .management-trend-row strong{font-size:11.5px}
+ .management-trend-track{height:14px}
+ .management-trend-bar{top:3px;height:8px}
+}

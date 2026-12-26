@@ -16,6 +16,6 @@ assert.match(app,/<textarea id="neg-reason" maxlength="500" rows="2">/);
 assert.match(app,/p_reason:\$\('neg-reason'\)\.value/);
 assert.match(app,/<details class="londrina-tariff-version">/);
 assert.match(css,/#modalbg>\.modal:has\(#neg-freight\) #modal-save\{width:100%/);
-assert.match(html,/visual-v6\.css\?v=5\.2\.9\.7/);
-assert.match(html,/app\.js\?v=5\.2\.9\.7/);
+assert.match(html,/visual-v6\.css\?v=5\.2\.9\.8/);
+assert.match(html,/app\.js\?v=5\.2\.9\.8/);
 console.log('Clean layout regression OK: compact date, larger driver, compact toolbar, source disclosure and intact save controls.');
