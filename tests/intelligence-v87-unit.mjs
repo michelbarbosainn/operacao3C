@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {operationalInsights,financeInsights} from '../lib/intelligence-v87.mjs';
+const result={counts:{quality:1,overdue:4,unassigned:2,gm:0,notboarded:0}};
+const insights=operationalInsights(result);
+assert.deepEqual(insights.map(x=>x.key),['quality','overdue','unassigned']);
+assert.equal(insights[0].count,1);
+assert.match(insights[1].action,/não equivale a atraso de SLA/);
+assert.equal(operationalInsights(null),null);
+assert.deepEqual(operationalInsights({counts:{quality:0,overdue:0}}),[]);
+assert.deepEqual(financeInsights({complete:2,pending:[{}]},1).map(x=>x.key),['negative','pending']);
+assert.equal(financeInsights(null,1),null);
+assert.deepEqual(financeInsights({complete:0,pending:[]},0),[]);
+console.log('V8.7: evidence-based decision rules, unknown/zero, nonduplicated category recommendations and estimate distinction OK');

@@ -197,6 +197,8 @@ try {
  const purePrefs=readFileSync(new URL('../lib/preferences-v84.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
  const pureSecurity=readFileSync(new URL('../lib/security-v85.mjs',import.meta.url),'utf8').replaceAll('export function','function');
  const pureBranch=readFileSync(new URL('../lib/multifilial-v86.mjs',import.meta.url),'utf8').replace(/^import[^\n]*\n/,'').replaceAll('export function','function');
+ const pureInsights=readFileSync(new URL('../lib/intelligence-v87.mjs',import.meta.url),'utf8').replaceAll('export function','function');
+ await page.addStyleTag({content:readFileSync(new URL('../intelligence-v87.css',import.meta.url),'utf8')});
  await page.addStyleTag({content:readFileSync(new URL('../multifilial-v86.css',import.meta.url),'utf8')});
  await page.addStyleTag({content:readFileSync(new URL('../security-v85.css',import.meta.url),'utf8')});
  await page.addStyleTag({content:readFileSync(new URL('../preferences-v84.css',import.meta.url),'utf8')});
@@ -208,6 +210,7 @@ try {
   ${purePrefs}
   ${pureSecurity}
   ${pureBranch}
+  ${pureInsights}
   const sessionIdentity={id:"fixture",email:"michel.barbosa@innovasl.com.br"},financeOwner=false;
   const db={auth:{getUser:async()=>({data:{user:sessionIdentity}}),mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:"aal1"}})}}};
   function securitySessionChanged(){throw Error("Unexpected identity mismatch");}
@@ -247,11 +250,12 @@ try {
  assert.match(await page.locator('#security-assurance').textContent(),/convencional/);
  await page.locator('.home-security summary').click();
  assert.equal(await page.locator('#home-alerts .home-alert').filter({hasText:'A emplacar'}).count(),1);
+ assert.equal(await page.locator('#home-insights .insight-v87-card').filter({hasText:'Rotas a emplacar'}).count(),1);
  for(const width of [320,390,440,740,1024,1440]){
   await page.setViewportSize({width,height:900});
   const fits=await page.locator('#panel-home').evaluate(p=>{
     const rect=p.getBoundingClientRect();
-    return [...p.querySelectorAll('.home-hero,.home-shortcut,.home-kpi,.home-alert,.home-scope select,.branch-v86-card')].every(el=>{const g=el.getBoundingClientRect();return g.left>=rect.left-1&&g.right<=rect.right+1;});
+    return [...p.querySelectorAll('.home-hero,.home-shortcut,.home-kpi,.home-alert,.home-scope select,.branch-v86-card,.insight-v87-card')].every(el=>{const g=el.getBoundingClientRect();return g.left>=rect.left-1&&g.right<=rect.right+1;});
   });
   assert.ok(fits,'Home element bounds '+width);
  }

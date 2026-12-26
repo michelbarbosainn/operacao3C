@@ -1,3 +1,4 @@
+import {operationalInsights,financeInsights} from './lib/intelligence-v87.mjs?v=8.7.0';
 import {branchBreakdown} from './lib/multifilial-v86.mjs?v=8.6.0';
 import {sessionTransition,assuranceLabel} from './lib/security-v85.mjs?v=8.5.0';
 import {sanitizePreferences,moveShortcut,visibleShortcuts} from './lib/preferences-v84.mjs?v=8.4.0';
@@ -2083,10 +2084,23 @@ function homeBranchRender(result,context,filters){
  branchComparisonRender($('home-branch-comparison'),$('home-branch-note'),branchBreakdown(result.entries,context,filters.branch),
  context.can_select_branch&&!filters.branch?code=>{const el=$('home-branch');if([...el.options].some(o=>o.value===code)){el.value=code;void loadHome();}}:null);
 }
+// V8.7 — transparent decision support; no prediction, AI API or data transfer.
+function renderDecisionInsights(host,items,onSelect){
+ if(!host)return;
+ host.replaceChildren();
+ if(items===null){host.append(homeNode('p','insight-v87-note','Análise indisponível.'));return;}
+ if(!items.length){host.append(homeNode('p','insight-v87-note','Nenhuma prioridade identificada pelos critérios configurados neste recorte.'));return;}
+ for(const item of items){
+  const card=homeNode('article','insight-v87-card');card.dataset.tone=item.tone;
+  card.append(homeNode('strong','',item.title+' · '+topNum(item.count)),homeNode('p','',item.action));
+  if(onSelect){const b=homeNode('button','secondary','Consultar rotas');b.type='button';b.onclick=()=>onSelect(item.key);card.append(b);}
+  host.append(card);
+ }
+}
 function homeClear(){
  $('home-progress-value').textContent='—';$('home-progress-caption').textContent='Aguardando consulta.';$('home-progress-bar').style.width='0%';
  $('home-kpis').replaceChildren(...homeKpiDefs.map(([,label,tone])=>{const card=homeNode('div','home-kpi');card.dataset.tone=tone;card.append(homeNode('small','',label),homeNode('strong','','—'));return card;}));
- $('home-alerts').replaceChildren(homeNode('p','','Alertas ainda não consultados.'));$('home-branch-comparison').replaceChildren();$('home-branch-note').textContent='Aguardando consulta.';
+ $('home-alerts').replaceChildren(homeNode('p','','Alertas ainda não consultados.'));$('home-branch-comparison').replaceChildren();$('home-branch-note').textContent='Aguardando consulta.';renderDecisionInsights($('home-insights'),null);
 }
 async function homeOpenAlert(category,filters){
  if(tab!=='home')return;
@@ -2119,11 +2133,12 @@ async function loadHome(){
   $('home-progress-bar').style.width=(m.completion??0)+'%';
   $('home-kpis').replaceChildren(...homeKpiDefs.map(([key,label,tone])=>{const card=homeNode('div','home-kpi');card.dataset.tone=tone;card.append(homeNode('small','',label),homeNode('strong','',topNum(m[key])));return card;}));
   homeBranchRender(result,context,filters);
+  renderDecisionInsights($('home-insights'),operationalInsights(result),key=>homeOpenAlert(key,filters).catch(e=>message(e.message,true)));
   const alerts=$('home-alerts');alerts.replaceChildren();
   for(const [key,label,tone] of towerCategories){const count=result.counts[key];if(!count)continue;const b=homeNode('button','home-alert');b.type='button';b.dataset.tone=tone;b.append(homeNode('span','',label),homeNode('strong','',topNum(count)),homeNode('span','','›'));b.onclick=()=>homeOpenAlert(key,filters).catch(e=>message(e.message,true));alerts.append(b);}
   if(!alerts.children.length)alerts.append(homeNode('p','','Nenhum alerta identificado neste recorte.'));
   $('home-status').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'})+' · '+topNum(m.total)+' rotas'+(m.other?' · '+topNum(m.other)+' em outros estados':'')+' · alertas podem se sobrepor.';
- }catch(e){if(current()){$('home-status').textContent='Consulta indisponível: '+e.message;$('home-progress-caption').textContent='Dados indisponíveis. Atualize para tentar novamente.';$('home-alerts').replaceChildren(homeNode('p','','Alertas indisponíveis.'));$('home-branch-comparison').replaceChildren();$('home-branch-note').textContent='Dados por filial indisponíveis.';}}
+ }catch(e){if(current()){$('home-status').textContent='Consulta indisponível: '+e.message;$('home-progress-caption').textContent='Dados indisponíveis. Atualize para tentar novamente.';$('home-alerts').replaceChildren(homeNode('p','','Alertas indisponíveis.'));$('home-branch-comparison').replaceChildren();$('home-branch-note').textContent='Dados por filial indisponíveis.';renderDecisionInsights($('home-insights'),null);}}
  finally{if(current()){$('home-refresh').disabled=false;branch.disabled=!context?.can_select_branch;period.disabled=false;}}
 }
 $('home-refresh').onclick=$('home-branch').onchange=$('home-period').onchange=()=>loadHome();
@@ -3541,6 +3556,7 @@ function renderManagement(){
  renderFinancialIntelligence(rows,complete);
  renderManagementComparison(rows,data,{from,to,driver,profile,city,branch});
  const neg=complete.filter(r=>r.margin<0);
+ if(financeOwner)renderDecisionInsights($('finance-insights'),financeInsights(financialEvidence(rows,complete),neg.length),null);
  const kpis=[rows.length,managementMoney(revenue),managementMoney(net),managementMoney(cost),managementMoney(margin),neg.length];
  topKpiUpdate('management',kpis);
  renderManagementSummary(rows,branch,scope,neg);
