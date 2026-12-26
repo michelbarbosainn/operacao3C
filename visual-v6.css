@@ -1479,3 +1479,98 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
 }
 
 .londrina-revenue-source{display:block;margin-top:3px;color:#08668d;font-size:10px;font-weight:650;line-height:1.35}
+
+/* 5.2.9.6 — Clean Operational Layout: compact date, space for drivers, balanced negotiation. */
+#panel-routes .route-compact-filters>div[data-filter-field]{min-width:0}
+#panel-routes .route-compact-filters>div[data-filter-field="date"],
+#panel-routes .route-compact-filters>div[data-filter-field="request"]{min-width:0}
+#panel-routes .route-compact-filters>div[data-filter-field="driver"]{min-width:0}
+#panel-routes .route-compact-filters>div[data-filter-field="apply"]>label{display:none}
+#panel-routes .route-compact-filters label{margin-bottom:4px}
+#panel-routes .route-compact-filters .program-date-display{white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:0}
+@media(min-width:1251px){
+ #panel-routes .route-compact-filters{grid-template-columns:minmax(150px,1.65fr) 132px 132px minmax(175px,1.8fr) minmax(85px,.8fr) minmax(125px,1fr) max-content!important}
+}
+@media(min-width:741px) and (max-width:1250px){
+ #panel-routes .route-compact-filters{grid-template-columns:minmax(0,1fr) 132px 132px!important}
+ #panel-routes .route-compact-filters>div[data-filter-field="apply"]{grid-column:3!important}
+}
+@media(min-width:741px){
+ #route-table :is(th,td):is(:nth-child(3),:nth-child(4)),
+ #sac-table :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(5)){width:1%;white-space:nowrap;min-width:0;max-width:none}
+ #route-table :is(th,td):nth-child(11),
+ #sac-table :is(th,td):nth-child(12){min-width:215px;max-width:none;width:auto;white-space:normal;overflow-wrap:anywhere}
+ #route-table .driver-picker-trigger{white-space:normal;max-width:100%;font-weight:500!important;overflow-wrap:anywhere}
+}
+.londrina-revenue-review{border-color:#dfe7ef}
+.londrina-revenue-heading{align-items:center;background:#f7fafc;border-bottom:1px solid #e5edf4;padding:10px 12px;gap:6px 10px}
+.londrina-revenue-heading>div{min-width:0;flex:1 1 125px}
+.londrina-revenue-heading h3{font-size:12px;line-height:1.3}
+.londrina-revenue-heading>div>small{display:block;color:#62788b;font-size:10px;margin-top:3px}
+.londrina-revenue-hero-value{font-size:20px;line-height:1.2;white-space:nowrap;letter-spacing:-.025em;font-variant-numeric:tabular-nums;color:#12395b}
+.londrina-revenue-row.is-single{display:block;padding:8px 12px;border-bottom:0}
+.londrina-revenue-row.is-single .londrina-revenue-meta{margin-top:0}
+.londrina-revenue-issue{display:block;color:#8a570d;font-size:11px;margin-top:3px}
+.londrina-revenue-source{font-weight:600}
+.londrina-tariff-version{font-size:10px;color:#526b82;margin:0;padding:5px 12px 8px;line-height:1.4}
+.londrina-tariff-version summary{cursor:pointer;color:#526b82;width:fit-content;padding:3px 0}
+.londrina-tariff-version small{display:block;padding:4px 0;overflow-wrap:anywhere}
+.londrina-decision-kpis>div{gap:4px;padding:8px}
+.londrina-decision-kpis span{min-height:0;line-height:1.3}
+.londrina-decision-kpis strong{margin-top:auto}
+.londrina-decision-kpis small{margin-top:0}
+.londrina-neg-inputs>div,.londrina-neg-field{display:grid;gap:4px;min-width:0;align-content:start}
+.londrina-decision .londrina-neg-field>label,.londrina-decision .londrina-neg-inputs label{margin:0;font-weight:600}
+.londrina-neg-field label small{font-weight:400;font-size:10px;color:#61778b}
+.londrina-decision textarea#neg-reason{box-sizing:border-box;display:block;width:100%;max-width:100%;min-height:50px;height:auto;resize:vertical;line-height:1.35;padding:8px 10px}
+.londrina-neg-target{grid-template-columns:minmax(0,1fr) 112px;align-items:center}
+.londrina-neg-target label small{display:block}
+.londrina-decision #neg-toll{margin-top:2px}
+#modalbg>.modal:has(.londrina-decision)>#modal-summary{background:transparent;border:0;border-bottom:1px solid #e6edf3;border-radius:0;padding:5px 0 9px!important;margin-top:5px!important;font-size:12px;color:#526b82}
+#modalbg>.modal:has(.londrina-decision)>#modal-body{margin-top:10px!important}
+#modalbg>.modal:has(#neg-freight)>.row:last-child{margin-top:12px!important}
+#modalbg>.modal:has(#neg-freight) #modal-save{min-height:44px}
+@media(max-width:740px){
+ /* Grid intrinsic height avoids vertical space distribution by the old wrapping flex header. */
+ #panel-routes>.head{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:max-content max-content!important;grid-auto-rows:max-content!important;align-content:start!important;align-items:start!important;justify-content:stretch!important;justify-items:stretch!important;gap:7px!important;height:auto!important;min-height:0!important;max-height:none!important;flex:none!important;padding:3px 2px 0!important;margin:0 0 5px!important}
+ #panel-routes>.head>div:first-child{height:auto!important;min-height:0!important;margin:0!important;padding:0!important;text-align:left!important}
+ #panel-routes>.head>.row{grid-template-columns:repeat(auto-fit,minmax(53px,1fr))!important;grid-auto-rows:max-content!important;align-content:start!important;align-items:center!important;justify-content:start!important;gap:5px!important;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important}
+ #panel-routes>.head button{margin:0!important;min-height:44px!important;height:44px!important;border-radius:7px!important}
+ #londrina-sync-info{margin:4px 2px 8px!important;padding:0!important;line-height:1.35!important;font-size:10px!important;min-height:0!important;height:auto!important}
+ #panel-routes .branch-filter-wrap{margin:5px 0 7px!important}
+ #panel-routes .route-compact-filters{grid-template-columns:minmax(0,1fr) clamp(118px,30vw,132px)!important;grid-auto-rows:max-content!important;align-items:end!important;align-content:start!important;column-gap:7px!important;row-gap:7px!important;padding:8px!important;margin:6px 0!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded){grid-template-areas:"search date" "apply apply"!important}
+ #panel-routes .route-compact-filters.program-filters-expanded{grid-template-areas:"search date" "driver request" "status profile" "apply apply"!important}
+ #panel-routes .route-compact-filters>div[data-filter-field]{width:100%!important;min-width:0!important;max-width:100%!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div[data-filter-field="search"],
+ #panel-routes .route-compact-filters.program-filters-expanded>div[data-filter-field="search"]{grid-area:search!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div[data-filter-field="date"],
+ #panel-routes .route-compact-filters.program-filters-expanded>div[data-filter-field="date"]{grid-area:date!important}
+ #panel-routes .route-compact-filters.program-filters-expanded>div[data-filter-field="driver"]{grid-area:driver!important}
+ #panel-routes .route-compact-filters.program-filters-expanded>div[data-filter-field="request"]{grid-area:request!important}
+ #panel-routes .route-compact-filters.program-filters-expanded>div[data-filter-field="profile"]{grid-area:profile!important}
+ #panel-routes .route-compact-filters.program-filters-expanded>div[data-filter-field="status"]{grid-area:status!important}
+ #panel-routes .route-compact-filters:not(.program-filters-expanded)>div[data-filter-field="apply"],
+ #panel-routes .route-compact-filters.program-filters-expanded>div[data-filter-field="apply"]{grid-area:apply!important}
+ #panel-routes .route-compact-filters .program-date-display{font-size:13px!important;justify-content:center;padding:5px 6px!important}
+ #panel-routes .route-compact-filters :is(#route-search,#route-driver){padding-inline:8px!important}
+ #panel-routes .route-compact-filters label{margin:0 0 4px!important;line-height:1.2!important}
+ #panel-routes .route-compact-filters #route-filter{width:100%;min-height:44px!important;margin:0!important}
+ #panel-routes .v13-toolbar{margin:6px 2px!important}
+ #route-table tr.program-expanded>td:nth-child(11){grid-column:1/-1!important}
+ #route-table .program-mobile-driver,#sac-table .sac-native-driver{width:100%;white-space:normal;overflow-wrap:anywhere;font-size:14px!important}
+ #modalbg>.modal:has(.londrina-decision){padding:10px 10px max(16px,env(safe-area-inset-bottom))!important}
+ #modalbg>.modal:has(.londrina-decision)>.head{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:8px!important;align-items:center!important;flex-wrap:nowrap;min-height:44px}
+ #modalbg>.modal:has(.londrina-decision) #modal-title{font-size:16px;line-height:1.3;letter-spacing:-.015em}
+ #modalbg>.modal:has(.londrina-decision) #modal-close{min-height:44px;padding:6px 10px;font-size:12px}
+ #modalbg .londrina-decision{gap:8px}
+ #modalbg .londrina-revenue-heading{padding:9px}
+ #modalbg .londrina-revenue-hero-value{font-size:18px}
+ #modalbg .londrina-revenue-row.is-single{padding:7px 9px}
+ #modalbg .londrina-tariff-version{padding:2px 9px 6px}
+ #modalbg .londrina-decision-kpis>div{padding:7px 6px;gap:4px}
+ #modalbg .londrina-decision-kpis strong{font-size:13px}
+ #modalbg .londrina-decision-kpis span{font-size:10px;min-height:0}
+ #modalbg .londrina-decision textarea#neg-reason{font-size:16px!important}
+ #modalbg>.modal:has(#neg-freight) #modal-save{width:100%;font-weight:650;border-radius:8px}
+}
