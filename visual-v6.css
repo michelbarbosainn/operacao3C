@@ -1227,3 +1227,125 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #panel-routes .route-compact-filters:not(.program-filters-expanded)>div:nth-child(2){grid-column:auto!important}
 }
 @media(prefers-reduced-motion:reduce){.branch-switch .branch-option{transition:none}}
+
+/* 5.2.9.3 — Dashboard Gerencial multifilial. Financial formulas and daily table remain unchanged. */
+#main:has(#panel-management:not(.hidden))>#innova-top-kpis{display:none!important}
+#panel-management{min-width:0}
+#panel-management>.head{margin-bottom:16px;align-items:flex-start}
+#panel-management>.head h1{font-size:22px;font-weight:650;letter-spacing:-.025em}
+#panel-management>.head p{margin:5px 0 0;font-size:12px;color:#526b82}
+#panel-management #management-branch-wrap{margin:8px 0 14px}
+#panel-management .management-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:9px;margin:0 0 12px;padding:12px;border:1px solid #dce5ed;border-radius:10px;background:#f8fafc;align-items:end}
+#panel-management .management-filters>*,#panel-management #management-extra-filters>*{min-width:0}
+#panel-management .management-filters label{font-size:11px;margin-bottom:5px;color:#526b82}
+#panel-management .management-filters :is(input,select){min-width:0;width:100%;max-width:100%;height:40px;font-size:13px;box-sizing:border-box}
+#panel-management #management-extra-filters{display:contents}
+#panel-management .management-filter-toggle{display:none}
+#management-clear{height:40px;white-space:normal;box-shadow:none}
+#management-info{margin:0 0 16px;padding:8px 10px;border-left:3px solid #a9b9c9;background:#f1f5f9;border-radius:5px;font-size:12px;color:#405a73;line-height:1.4;overflow-wrap:anywhere}
+#management-info.management-info-error{background:#fff2e8;color:#8b3d22;border-color:#d47247}
+#management-cards.management-cards{display:block;margin:0 0 16px;min-width:0}
+.management-summary-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.management-summary-heading h2,.management-branch-comparison>h2,.management-rankings-heading h2{margin:0;color:#173a5c;font-size:16px;font-weight:650;letter-spacing:-.01em}
+.management-summary-heading>span{font-size:12px;color:#526b82}
+.management-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.management-kpi{border:1px solid #e0e8ef;border-radius:9px;padding:12px;background:#fff;min-width:0;display:flex;flex-direction:column;gap:5px;box-shadow:none}
+.management-kpi-label{color:#526b82;font-size:11px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}
+.management-kpi strong{color:#173a5c;font-size:clamp(17px,1.55vw,24px);font-weight:650;line-height:1.2;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.management-kpi small{color:#64788b;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.management-kpi-primary .management-kpi{border-top:2px solid #264c70;min-height:104px}
+.management-kpi-secondary{margin-top:8px}
+.management-kpi-secondary .management-kpi{padding:10px 12px;min-height:64px;background:#f9fbfd}
+.management-kpi-secondary .management-kpi strong{font-size:17px;letter-spacing:-.015em}
+:is(.management-kpi,.management-branch-metric)[data-tone="positive"] strong{color:#176344}
+:is(.management-kpi,.management-branch-metric)[data-tone="negative"] strong{color:#a33a3a}
+:is(.management-kpi,.management-branch-metric)[data-tone="warning"] strong{color:#89580b}
+.management-preview-note{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border:1px solid #e5d5b3;border-radius:8px;background:#fffbf2;padding:10px 12px;margin-top:9px;color:#795614}
+.management-preview-note>div{display:grid;gap:3px;min-width:0}
+.management-preview-note strong{font-weight:650;font-size:12px}
+.management-preview-note span{font-size:11px;color:#795614}
+.management-preview-note b{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.management-method-note{font-size:11px!important;color:#526b82!important;line-height:1.5;margin:9px 0 0!important}
+.management-branch-comparison{margin:20px 0 0}
+.management-branch-comparison>h2{margin-bottom:10px}
+.management-branch-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.management-branch-card{--branch-accent:#9aa9ba;--branch-ink:#4b6179;min-width:0;border:1px solid #dce5ed;border-inline-start:4px solid var(--branch-accent);border-radius:10px;background:#fff;padding:12px;box-shadow:none}
+.management-branch-card[data-branch="SUMARE"]{--branch-accent:#a7b900;--branch-ink:#536500}
+.management-branch-card[data-branch="LONDRINA"]{--branch-accent:#1495d1;--branch-ink:#075e8c}
+.management-branch-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin-bottom:9px}
+.management-branch-head h3{font-size:15px;color:var(--branch-ink);font-weight:650;margin:0}
+.management-branch-head>span{font-size:12px;font-weight:600;color:#526b82;font-variant-numeric:tabular-nums}
+.management-coverage{display:grid;gap:5px;margin:0 0 12px}
+.management-coverage span,.management-branch-empty{font-size:11px;color:#526b82;line-height:1.4;margin:0}
+.management-branch-empty{margin-bottom:12px}
+.management-coverage-track{height:5px;background:#e5ebf0;border-radius:5px;overflow:hidden}
+.management-coverage-track i{display:block;height:100%;background:var(--branch-accent);border-radius:5px}
+.management-branch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+.management-branch-metric{min-width:0;display:grid;gap:3px;align-content:start}
+.management-branch-metric span,.management-branch-preview span{font-size:11px;line-height:1.4;color:#526b82;overflow-wrap:anywhere}
+.management-branch-metric strong,.management-branch-preview strong{font-weight:650;font-size:16px;color:#173a5c;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.management-branch-preview{margin-top:11px;padding-top:8px;border-top:1px solid #e6edf3;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}
+.management-branch-preview span,.management-branch-preview strong{color:#795614}
+.management-rankings-heading{margin:18px 0 10px}
+#panel-management #management-meso-info{margin:0 0 10px;line-height:1.4;font-size:11px}
+#panel-management .management-section{box-shadow:none;border-radius:10px}
+#panel-management .management-section h2{font-size:14px;font-weight:650}
+@media(max-width:1180px) and (min-width:741px){
+ #panel-management .management-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #management-clear{grid-column:3}
+ .management-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:740px){
+ #panel-management>.head{margin-bottom:12px!important;align-items:flex-start!important;gap:8px!important}
+ #panel-management>.head h1{font-size:19px!important}
+ #panel-management>.head #management-refresh{min-height:44px;font-size:12px;white-space:normal;box-shadow:none}
+ #panel-management #management-branch-wrap{margin:8px 0 10px}
+ #panel-management .management-filters{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;gap:7px;margin-bottom:9px}
+ #panel-management .management-filters input,#panel-management .management-filters select{min-height:44px!important;height:44px!important;font-size:16px!important;padding:5px 6px!important}
+ #panel-management .management-date-filter label{font-size:10px!important}
+ #panel-management .management-date-filter input[type=date]{appearance:none;-webkit-appearance:none}
+ #panel-management .management-date-filter input[type=date]::-webkit-date-and-time-value{text-align:left}
+ #panel-management .management-filter-toggle,#management-clear{display:block;min-width:0;width:100%;min-height:44px;height:auto;white-space:normal;font-size:12px;line-height:1.25;padding:7px 5px;border-radius:7px;box-shadow:none}
+ #panel-management .management-filter-toggle{grid-column:1;grid-row:2}
+ #panel-management #management-clear{grid-column:2;grid-row:2}
+ #panel-management #management-extra-filters{display:none;grid-column:1/-1;grid-row:3;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #panel-management .management-filters-expanded #management-extra-filters{display:grid}
+ #panel-management #management-extra-filters>div:last-child{grid-column:1/-1}
+ #management-info{font-size:11px;margin-bottom:12px}
+ .management-summary-heading h2,.management-branch-comparison>h2,.management-rankings-heading h2{font-size:15px}
+ .management-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .management-kpi{padding:9px!important;gap:4px}
+ .management-kpi-label{font-size:11px}
+ .management-kpi-primary .management-kpi{min-height:100px}
+ .management-kpi strong{font-size:clamp(14px,3.9vw,20px);letter-spacing:-.025em}
+ .management-kpi-secondary .management-kpi strong{font-size:15px}
+ .management-branch-cards{grid-template-columns:minmax(0,1fr);gap:8px}
+ .management-branch-card{padding:10px}
+ .management-branch-metric strong,.management-branch-preview strong{font-size:14px}
+ .management-preview-note b{font-size:16px}
+ #panel-management .management-ranking-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ #panel-management .management-ranking-toolbar>div{min-width:0}
+ #panel-management .management-ranking-toolbar :is(select,input){min-height:44px;font-size:16px;width:100%}
+ #panel-management .management-rankings{gap:10px}
+ #panel-management .management-section{padding:10px;min-width:0}
+ #panel-management .management-section h2{margin:0 0 10px;line-height:1.35}
+ #panel-management .management-rankings .scroll{max-height:min(62vh,520px);overflow:auto;min-width:0}
+ #panel-management .management-rankings table,#panel-management .management-rankings tbody{display:block!important;min-width:0!important;width:100%!important}
+ #panel-management .management-rankings thead{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)}
+ #panel-management .management-ranking-row{display:grid!important;grid-template-columns:minmax(24px,auto) minmax(0,1fr) minmax(0,1fr);gap:8px 10px;padding:9px;margin:0 0 7px;border:1px solid #e0e8ef;border-radius:8px;background:#fff}
+ #panel-management .management-ranking-row>td{display:block!important;min-width:0!important;max-width:100%!important;width:auto!important;position:static!important;white-space:normal!important;overflow-wrap:anywhere;padding:0!important;border:0!important;text-align:left!important;background:transparent;font-size:12px}
+ #panel-management .management-ranking-row>td:nth-child(1){grid-column:1;font-size:11px;color:#526b82;font-weight:650}
+ #panel-management .management-ranking-row>td:nth-child(1)::before{content:"#"}
+ #panel-management .management-ranking-row>td:nth-child(2){grid-column:2/-1;font-weight:650;font-size:13px;color:#173a5c}
+ #panel-management .management-ranking-row>td:is(:nth-child(3),:nth-child(5)){grid-column:1/3}
+ #panel-management .management-ranking-row>td:is(:nth-child(4),:nth-child(6)){grid-column:3}
+ #panel-management .management-ranking-row>td:nth-child(n+3)::before{content:attr(data-management-label);display:block;font-size:10px;color:#526b82;font-weight:400;margin-bottom:3px}
+ #panel-management .management-ranking-row>td:nth-child(5),#panel-management .management-ranking-row>td:nth-child(6){font-weight:650}
+ #panel-management .management-ranking-row.management-negative>td:nth-child(5),#panel-management .management-ranking-row.management-negative>td:nth-child(6){color:#a33a3a}
+ #management-daily .daily-mobile-card{box-shadow:none}
+}
+@media(max-width:360px){
+ #panel-management .management-date-filter input[type=date]{font-size:13px!important}
+ .management-kpi-primary .management-kpi{min-height:108px}
+ .management-kpi strong{font-size:14px}
+}

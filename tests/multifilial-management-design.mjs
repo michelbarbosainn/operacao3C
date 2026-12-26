@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const css=readFileSync(new URL('../visual-v6.css',import.meta.url),'utf8');
+const start=source.indexOf('const managementMoney='),end=source.indexOf('async function loadManagement()',start);
+assert.ok(start>=0&&end>start);
+const host={innerHTML:''},attrs={};
+let expanded=false, synced='';
+const controls={'management-cards':host,'management-filter-toggle':{setAttribute(k,v){attrs[k]=v;},textContent:''},'management-filters':{classList:{contains:()=>expanded}},'management-driver':{value:''},'management-profile':{value:''},'management-city':{value:''}};
+const ctx={
+ $:id=>controls[id],
+ esc:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+ coreBranchName:code=>({SUMARE:'Sumaré / SP',LONDRINA:'Londrina / PR'}[code]||code||'—'),
+ syncBranchButtons:prefix=>{synced=prefix;}
+};
+const api=vm.runInNewContext(source.slice(start,end)+'\n({managementScope,managementBranchComparison,renderManagementSummary,syncManagementFilters,managementDailyTotals,managementMoney})',ctx);
+const sp={branch:'SUMARE',revenue:1000,icms:100,total:600,margin:200};
+const pr={branch:'LONDRINA',total:300,revenue:null,icms:null,margin:null,revenuePreview:500};
+const pending={branch:'LONDRINA',total:null,revenue:null,icms:null,margin:null};
+const legacy={revenue:100,icms:10,total:115,margin:-30};
+const rows=[sp,pr,pending,legacy];
+const branchCards=api.managementBranchComparison(rows);
+const [sumare,londrina]=branchCards;
+assert.equal(sumare.code,'SUMARE');
+assert.equal(sumare.count,2,'Legacy rows retain existing Sumaré fallback');
+assert.equal(sumare.complete,2);assert.equal(sumare.coverage,100);assert.equal(sumare.revenue,1100);
+assert.equal(sumare.net,990);assert.equal(sumare.cost,715);assert.equal(sumare.margin,170);
+assert.ok(Math.abs(sumare.pct-100*170/990)<1e-10);
+assert.equal(londrina.code,'LONDRINA');assert.equal(londrina.count,2);assert.equal(londrina.pending,2);
+assert.equal(londrina.coverage,0);assert.equal(londrina.cost,300);
+assert.equal(londrina.revenue,null);assert.equal(londrina.net,null);assert.equal(londrina.margin,null);assert.equal(londrina.pct,null);assert.equal(londrina.preview,500);
+const scope=api.managementScope(rows);
+assert.equal(scope.cost,sumare.cost+londrina.cost);assert.equal(scope.revenue,sumare.revenue);assert.equal(scope.margin,sumare.margin);assert.equal(scope.preview,londrina.preview);
+const partial=api.managementBranchComparison([sp])[1];assert.equal(partial.count,0);assert.equal(partial.coverage,null);assert.equal(partial.cost,null);
+const zero=api.managementBranchComparison([{branch:'LONDRINA',revenue:0,icms:0,total:0,margin:0}])[1];
+assert.equal(zero.cost,0);assert.equal(zero.revenue,0);assert.equal(zero.margin,0);assert.equal(zero.pct,null,'Zero net revenue does not generate a percentage');
+const unknown=api.managementBranchComparison([{...sp,branch:'OUTRA'}]);assert.equal(unknown.length,3);assert.equal(unknown[2].code,'OUTRA');
+api.renderManagementSummary(rows,'',scope,[legacy]);
+assert.match(host.innerHTML,/Comparativo por filial/);assert.match(host.innerHTML,/data-branch="SUMARE"/);assert.match(host.innerHTML,/data-branch="LONDRINA"/);
+assert.match(host.innerHTML,/aria-valuenow="100\.0"/);assert.match(host.innerHTML,/aria-valuenow="0\.0"/);
+assert.match(host.innerHTML,/Receita em prévia · não contabilizada/);assert.equal((host.innerHTML.match(/Receita em prévia/g)||[]).length,1);
+assert.ok(host.innerHTML.includes(api.managementMoney(scope.cost)));
+assert.ok(host.innerHTML.includes(api.managementMoney(scope.revenue)));
+assert.ok(host.innerHTML.includes(api.managementMoney(scope.preview)));
+assert.match(host.innerHTML,/Rotas com margem negativa/);
+assert.ok(!/NaN|Infinity/.test(host.innerHTML));
+api.renderManagementSummary([pr,pending],'LONDRINA',api.managementScope([pr,pending]),[]);
+assert.doesNotMatch(host.innerHTML,/Comparativo por filial/);assert.match(host.innerHTML,/Receita em prévia · Londrina/);assert.match(host.innerHTML,/Referência provisória, não contabilizada/);
+assert.ok(host.innerHTML.includes(api.managementMoney(300)));
+assert.ok(host.innerHTML.includes('—'));
+api.renderManagementSummary([],'',api.managementScope([]),[]);
+assert.equal((host.innerHTML.match(/Nenhuma rota no filtro/g)||[]).length,2);assert.ok(!/NaN|Infinity/.test(host.innerHTML));
+api.renderManagementSummary([legacy],'SUMARE',api.managementScope([legacy]),[legacy]);
+assert.match(host.innerHTML,/management-kpi" data-tone="negative"/);assert.doesNotMatch(host.innerHTML,/Receita em prévia/);
+api.syncManagementFilters();assert.equal(synced,'management');assert.equal(attrs['aria-expanded'],'false');assert.equal(controls['management-filter-toggle'].textContent,'Filtros adicionais');
+controls['management-driver'].value='MOTORISTA';api.syncManagementFilters();assert.equal(controls['management-filter-toggle'].textContent,'Filtros adicionais (1)');
+expanded=true;api.syncManagementFilters();assert.equal(attrs['aria-expanded'],'true');assert.equal(controls['management-filter-toggle'].textContent,'Recolher filtros');
+assert.match(html,/<option value="SUMARE" selected>Sumaré<\/option>/);
+assert.match(html,/id="management-filter-toggle" aria-expanded="false" aria-controls="management-extra-filters"/);
+assert.match(source,/renderBranchButtons\('management'\)/);
+assert.match(source,/td\.dataset\.managementLabel=labels\[j\]/);
+assert.match(css,/\.management-branch-card\[data-branch="SUMARE"\]\{--branch-accent:#a7b900/);
+assert.match(css,/\.management-branch-card\[data-branch="LONDRINA"\]\{--branch-accent:#1495d1/);
+assert.match(css,/\.management-branch-cards\{grid-template-columns:minmax\(0,1fr\)/);
+assert.match(css,/#main:has\(#panel-management:not\(\.hidden\)\)>#innova-top-kpis\{display:none!important\}/);
+console.log('Dashboard multifilial design: consolidação, pendências, margem, filiais, filtros e apresentação OK.');
