@@ -16,11 +16,11 @@ const code=app.slice(app.indexOf('// V8.1 — read-only'),app.indexOf('// V8.2 �
 assert.match(code,/towerScope\(rows,context,filters\)/);
 assert.match(code,/v13FetchAll\('',context.can_select_branch/);
 assert.match(code,/generation===homeGeneration&&context===coreContext&&tab==='home'/);
-assert.match(code,/source&&!source.hidden&&!source.disabled&&!source.classList.contains\('hidden'\)/);
+assert.match(app,/source&&!source.hidden&&!source.disabled&&!source.classList.contains\('hidden'\)/);
 assert.match(code,/if\(allowed\(\)\)source.click\(\)/);
 assert.match(code,/Consulta indisponível/);
 assert.doesNotMatch(code,/\.insert\(|\.update\(|\.delete\(|\.upsert\(/);
-assert.match(app,/await showTab\('home'\)/);
+assert.match(app,/await showTab\(homeLanding\(\)\)/);
 assert.match(html,/id="panel-home"/);
 assert.match(html,/home-v81.css\?v=8.1.0/);
 assert.match(css,/max-width:360px/);

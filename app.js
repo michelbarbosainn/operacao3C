@@ -1,3 +1,4 @@
+import {sanitizePreferences,moveShortcut,visibleShortcuts} from './lib/preferences-v84.mjs?v=8.4.0';
 import {previousPeriod,financialComparison} from './lib/financial-premium-v83.mjs?v=8.3.0';
 import {notificationEntries,syncNotification} from './lib/notifications-v82.mjs?v=8.2.0';
 import {homePeriod,homeMetrics,homeGreeting} from './lib/home-v81.mjs?v=8.1.0';
@@ -54,7 +55,7 @@ async function enter(user){
   try{await loadCoreContext();}catch(e){message('Não foi possível validar o vínculo da filial: '+e.message,true);}
   // As consultas são independentes da autenticação e não devem forçar novo login.
   try{await refreshMetrics();}catch(e){message('Sessão mantida. Falha ao atualizar indicadores: '+e.message,true);}
-  try{await showTab('home');}catch(e){message('Sessão mantida. Falha ao carregar início: '+e.message,true);}
+  try{homePreferencesLoad(user.id);await showTab(homeLanding());}catch(e){message('Sessão mantida. Falha ao carregar início: '+e.message,true);}
   try{await refreshHealth();}catch(e){console.warn('Saúde do sistema indisponível:',e);}
  }finally{loginTransition=false;}
 }
@@ -1968,15 +1969,59 @@ $('occ-search').onkeydown=e=>{if(e.key==='Enter')$('occ-filter').click();};
 $('occ-prev').onclick=()=>{pages.occurrences=Math.max(0,pages.occurrences-1);loadOccurrences().catch(e=>message(e.message,true));};
 $('occ-next').onclick=()=>{pages.occurrences++;loadOccurrences().catch(e=>message(e.message,true));};
 
+// V8.4 — device-local preferences, keyed by authenticated account, never a permission source.
+let homePrefs=sanitizePreferences(null),homePrefsKey='';
+const homeShortcutDefs=[['routes','[data-tab="routes"]','Rotas'],['sac','[data-tab="sac"]','SAC'],['protocols','[data-tab="protocols"]','Canhotos'],['operational-summary','[data-tab="operational-summary"]','Resumo'],['control-tower','[data-tab="control-tower"]','Torre'],['management','[data-tab="management"]','Gestão'],['billing','[data-tab="billing"]','Faturamento'],['people','#people-nav','Pessoal']];
+function homeSourceAllowed(source){return !$('main').classList.contains('hidden')&&source&&!source.hidden&&!source.disabled&&!source.classList.contains('hidden');}
+function homeAllowedDefs(){return homeShortcutDefs.filter(([,selector])=>homeSourceAllowed($('main-sidebar').querySelector(selector)));}
+function homePreferencesLoad(userId){
+ homePrefsKey=userId?'innova.home.v84.'+String(userId):'';homePrefs=sanitizePreferences(null);
+ try{if(homePrefsKey)homePrefs=sanitizePreferences(JSON.parse(localStorage.getItem(homePrefsKey)||'null'));}catch{}
+ $('home-period').value=homePrefs.period;
+}
+function homeLanding(){
+ const start=homePrefs.start;
+ return start==='home'||homeSourceAllowed($('main-sidebar').querySelector('[data-tab="'+start+'"]'))?start:'home';
+}
+function homeSavePrefs(){
+ homePrefs=sanitizePreferences(homePrefs);
+ try{if(!homePrefsKey)throw Error('Conta não identificada');localStorage.setItem(homePrefsKey,JSON.stringify(homePrefs));$('home-pref-status').textContent='Preferências salvas neste dispositivo.';}
+ catch{$('home-pref-status').textContent='Preferências aplicadas nesta sessão; armazenamento local indisponível.';}
+}
+function homePreferencesRender(){
+ const defs=homeAllowedDefs(),permitted=defs.map(([key])=>key),list=$('home-pref-shortcuts');
+ $('home-pref-start').value=homeLanding();$('home-pref-period').value=homePrefs.period;
+ for(const option of $('home-pref-start').options)option.disabled=option.value!=='home'&&!homeSourceAllowed($('main-sidebar').querySelector('[data-tab="'+option.value+'"]'));
+ list.replaceChildren();
+ const ordered=[...visibleShortcuts(homePrefs,permitted),...permitted.filter(key=>!homePrefs.shortcuts.includes(key))];
+ for(const key of ordered){
+  const [, ,label]=defs.find(def=>def[0]===key);
+  const row=homeNode('div','home-pref-row'),field=homeNode('label',''),check=homeNode('input','');check.type='checkbox';check.checked=homePrefs.shortcuts.includes(key);
+  check.onchange=()=>{homePrefs.shortcuts=check.checked?[...homePrefs.shortcuts,key]:homePrefs.shortcuts.filter(k=>k!==key);homeSavePrefs();homeShortcutRender();homePreferencesRender();};
+  field.append(check,homeNode('span','',label));row.append(field);
+  const active=visibleShortcuts(homePrefs,permitted),pos=active.indexOf(key);
+  for(const [dir,caption] of [[-1,'↑'],[1,'↓']]){
+   const b=homeNode('button','secondary',caption);b.type='button';b.setAttribute('aria-label',(dir<0?'Subir ':'Descer ')+label);b.disabled=pos<0||pos+dir<0||pos+dir>=active.length;
+   b.onclick=()=>{const next=moveShortcut(active,key,dir);homePrefs.shortcuts=[...next,...homePrefs.shortcuts.filter(k=>!permitted.includes(k))];homeSavePrefs();homeShortcutRender();homePreferencesRender();};row.append(b);
+  }
+  list.append(row);
+ }
+}
+$('home-pref-start').onchange=()=>{homePrefs.start=$('home-pref-start').value;homeSavePrefs();};
+$('home-pref-period').onchange=()=>{homePrefs.period=$('home-pref-period').value;$('home-period').value=homePrefs.period;homeSavePrefs();void loadHome();};
+$('home-prefs-reset').onclick=()=>{homePrefs=sanitizePreferences(null);$('home-period').value=homePrefs.period;homeSavePrefs();void loadHome();};
+
 // V8.1 — read-only executive home. The existing RPC and tower scope enforce branch access.
 let homeGeneration=0;
 const homeKpiDefs=[['total','Rotas consultadas','neutral'],['scheduled','Programadas','neutral'],['onRoute','Em rota','positive'],['completed','Concluídas','positive'],['unassigned','A emplacar','warning'],['notboarded','Não embarcaram','warning']];
 function homeNode(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;}
 function homeShortcutRender(){
  const host=$('home-shortcuts');host.replaceChildren();
- for(const [selector,label] of [['[data-tab="routes"]','Rotas'],['[data-tab="sac"]','SAC'],['[data-tab="protocols"]','Canhotos'],['[data-tab="operational-summary"]','Resumo'],['[data-tab="control-tower"]','Torre'],['[data-tab="management"]','Gestão'],['[data-tab="billing"]','Faturamento'],['#people-nav','Pessoal']]){
+ const defs=homeAllowedDefs(),keys=visibleShortcuts(homePrefs,defs.map(([key])=>key));
+ for(const key of keys){
+  const [,selector,label]=defs.find(def=>def[0]===key);
   const source=$('main-sidebar').querySelector(selector);
-  const allowed=()=>!$('main').classList.contains('hidden')&&source&&!source.hidden&&!source.disabled&&!source.classList.contains('hidden');
+  const allowed=()=>homeSourceAllowed(source);
   if(!allowed())continue;
   const btn=homeNode('button','home-shortcut');btn.type='button';
   const icon=source.querySelector('svg');if(icon)btn.append(icon.cloneNode(true));
@@ -2003,7 +2048,7 @@ async function loadHome(){
  const current=()=>generation===homeGeneration&&context===coreContext&&tab==='home';
  const branch=$('home-branch'),period=$('home-period');
  $('home-greeting').textContent=homeGreeting($('who').textContent,Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())));
- homeShortcutRender();homeClear();if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
+ homeShortcutRender();homePreferencesRender();homeClear();if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
  $('home-status').textContent='Consultando rotas autorizadas…';
  try{
   if(!context||(!context.can_select_branch&&!context.branch_code))throw Error('Vínculo de filial não validado.');
