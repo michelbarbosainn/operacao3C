@@ -190,11 +190,13 @@ try {
    const el=document.querySelector(sel);el.classList.add('hidden');el.disabled=true;
   }
  });
- const homeStart=source.indexOf('// V8.4 — device-local'),homeEnd=source.indexOf('// V7.3 — separate');
+ const homeStart=source.indexOf('// V8.5 — session'),homeEnd=source.indexOf('// V7.3 — separate');
  const pureHome=readFileSync(new URL('../lib/home-v81.mjs',import.meta.url),'utf8').replaceAll('export function','function');
  const pureTower=readFileSync(new URL('../lib/control-tower-v73.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
  const pureNotify=readFileSync(new URL('../lib/notifications-v82.mjs',import.meta.url),'utf8').replaceAll('export function','function');
  const purePrefs=readFileSync(new URL('../lib/preferences-v84.mjs',import.meta.url),'utf8').replace(/export (const|function)/g,'$1');
+ const pureSecurity=readFileSync(new URL('../lib/security-v85.mjs',import.meta.url),'utf8').replaceAll('export function','function');
+ await page.addStyleTag({content:readFileSync(new URL('../security-v85.css',import.meta.url),'utf8')});
  await page.addStyleTag({content:readFileSync(new URL('../preferences-v84.css',import.meta.url),'utf8')});
  await page.addScriptTag({content:`(()=>{
   const $=id=>document.getElementById(id);
@@ -202,6 +204,10 @@ try {
   const {towerScope,towerAnalyze,towerCategories}=(()=>{${pureTower};return {towerScope:scopedRoutes,towerAnalyze:analyzeRoutes,towerCategories:categories};})();
   ${pureNotify}
   ${purePrefs}
+  ${pureSecurity}
+  const sessionIdentity={id:"fixture",email:"michel.barbosa@innovasl.com.br"},financeOwner=false;
+  const db={auth:{getUser:async()=>({data:{user:sessionIdentity}}),mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:"aal1"}})}}};
+  function securitySessionChanged(){throw Error("Unexpected identity mismatch");}
   const coreBranchName=code=>code;
   const today=()=> '2026-12-26',routeDisplayStatus=r=>r.route_status,topNum=n=>String(n),opsDateLabel=(a,b)=>a+' — '+b,brDate=v=>v;
   const route360Button=()=>{const b=document.createElement('button');b.textContent='Visão 360°';return b;};
@@ -230,6 +236,11 @@ try {
  assert.equal(await page.locator('#home-shortcuts .home-shortcut').filter({hasText:'Rotas'}).count(),1);
  await page.locator('.home-prefs summary').click();
 
+ await page.locator('.home-security summary').click();
+ await page.locator('#security-verify').click();
+ await page.waitForFunction(()=>document.querySelector('#security-status').textContent.includes('Conta confirmada'));
+ assert.match(await page.locator('#security-assurance').textContent(),/convencional/);
+ await page.locator('.home-security summary').click();
  assert.equal(await page.locator('#home-alerts .home-alert').filter({hasText:'A emplacar'}).count(),1);
  for(const width of [320,390,440,740,1024,1440]){
   await page.setViewportSize({width,height:900});

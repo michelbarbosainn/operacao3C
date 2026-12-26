@@ -1,3 +1,4 @@
+import {sessionTransition,assuranceLabel} from './lib/security-v85.mjs?v=8.5.0';
 import {sanitizePreferences,moveShortcut,visibleShortcuts} from './lib/preferences-v84.mjs?v=8.4.0';
 import {previousPeriod,financialComparison} from './lib/financial-premium-v83.mjs?v=8.3.0';
 import {notificationEntries,syncNotification} from './lib/notifications-v82.mjs?v=8.2.0';
@@ -24,12 +25,21 @@ let loginTransition=false;
 const FINANCE_OWNER_EMAIL='michelbarbosa@innovasl.com.br';
 let financeOwner=false;
 let coreContext=null;
+let sessionIdentity=null,sessionReloading=false;
+function securitySessionChanged(){
+ if(sessionReloading)return;
+ sessionReloading=true;financeOwner=false;coreContext=null;sessionIdentity=null;
+ document.body.style.visibility='hidden';
+ location.reload();
+}
+
 function requireFinanceOwner(){if(!financeOwner)throw Error('Faturamento restrito ao usuário autorizado.');}
 
 async function init(){
  try{
   if(!cfg.supabaseUrl?.startsWith('https://')||!cfg.supabasePublishableKey||cfg.supabasePublishableKey.includes('SUBSTITUIR'))throw Error('Mantenha o config.js já configurado na V4. A chave pública não está preenchida.');
   db=createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
+  db.auth.onAuthStateChange((event,session)=>{if(sessionTransition(sessionIdentity,event,session))securitySessionChanged();});
   const {data,error}=await db.auth.getSession();
   if(error)throw error;
   if(data?.session?.user){await enter(data.session.user);return;}
@@ -43,6 +53,7 @@ async function enter(user){
   if(!String(user?.email||'').toLowerCase().endsWith('@innovasl.com.br')){
    await db.auth.signOut();throw Error('Acesso restrito a contas corporativas @innovasl.com.br.');
   }
+  sessionIdentity={id:user.id,email:user.email};
   $('who').textContent=user.email;
   const financeAdmin=String(user.email||'').trim().toLowerCase()===FINANCE_OWNER_EMAIL;
   financeOwner=financeAdmin;
@@ -1969,6 +1980,30 @@ $('occ-search').onkeydown=e=>{if(e.key==='Enter')$('occ-filter').click();};
 $('occ-prev').onclick=()=>{pages.occurrences=Math.max(0,pages.occurrences-1);loadOccurrences().catch(e=>message(e.message,true));};
 $('occ-next').onclick=()=>{pages.occurrences++;loadOccurrences().catch(e=>message(e.message,true));};
 
+// V8.5 — session information and signed-out/account-change display protection.
+function securityScopeRender(){
+ $('security-account').textContent=$('who').textContent||'Conta não verificada';
+ $('security-scope').textContent=coreContext?('Escopo: '+(coreContext.can_select_branch?'filiais autorizadas':coreBranchName(coreContext.branch_code))):'Filial não validada';
+ $('security-finance').textContent=financeOwner?'Acesso financeiro habilitado':'Acesso financeiro restrito';
+}
+async function verifySecuritySession(){
+ const identity=sessionIdentity,button=$('security-verify');if(!identity||!db)return;
+ button.disabled=true;$('security-status').textContent='Verificando sessão…';
+ $('security-assurance').textContent='Nível de autenticação em consulta';
+ try{
+  const {data,error}=await db.auth.getUser();
+  if(identity!==sessionIdentity||tab!=='home')return;
+  if(error||!data?.user)throw Error('Não foi possível verificar a sessão.');
+  if(sessionTransition(identity,'USER_UPDATED',{user:data.user})){securitySessionChanged();return;}
+  const level=await db.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(identity!==sessionIdentity||tab!=='home')return;
+  $('security-assurance').textContent=assuranceLabel(level.error?null:level.data?.currentLevel);
+  $('security-status').textContent='Conta confirmada pelo servidor de autenticação. O acesso aos dados continua sujeito às permissões do servidor.';
+ }catch(e){if(identity===sessionIdentity&&tab==='home'){$('security-status').textContent='Verificação indisponível. Tente novamente.';$('security-assurance').textContent=assuranceLabel(null);}}
+ finally{button.disabled=false;}
+}
+$('security-verify').onclick=verifySecuritySession;
+
 // V8.4 — device-local preferences, keyed by authenticated account, never a permission source.
 let homePrefs=sanitizePreferences(null),homePrefsKey='';
 const homeShortcutDefs=[['routes','[data-tab="routes"]','Rotas'],['sac','[data-tab="sac"]','SAC'],['protocols','[data-tab="protocols"]','Canhotos'],['operational-summary','[data-tab="operational-summary"]','Resumo'],['control-tower','[data-tab="control-tower"]','Torre'],['management','[data-tab="management"]','Gestão'],['billing','[data-tab="billing"]','Faturamento'],['people','#people-nav','Pessoal']];
@@ -2048,7 +2083,7 @@ async function loadHome(){
  const current=()=>generation===homeGeneration&&context===coreContext&&tab==='home';
  const branch=$('home-branch'),period=$('home-period');
  $('home-greeting').textContent=homeGreeting($('who').textContent,Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())));
- homeShortcutRender();homePreferencesRender();homeClear();if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
+ homeShortcutRender();homePreferencesRender();securityScopeRender();homeClear();if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
  $('home-status').textContent='Consultando rotas autorizadas…';
  try{
   if(!context||(!context.can_select_branch&&!context.branch_code))throw Error('Vínculo de filial não validado.');
