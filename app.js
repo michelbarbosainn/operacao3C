@@ -1313,6 +1313,19 @@ async function loadRoutes(which){
     finally{select.disabled=!r.is_active;}
    };
    sacStatusCell.textContent='';sacStatusCell.append(select);
+   // Mobile SAC: expose the same validated status action directly in the card.
+   const mobileState=tr.querySelector('.sac-native-status');
+   if(mobileState){
+    const mobileSelect=select.cloneNode(true);
+    mobileSelect.classList.add('sac-native-status');
+    mobileSelect.setAttribute('aria-label','Alterar status da rota '+r.plan_number);
+    mobileSelect.title='Alterar status da rota';
+    mobileSelect.style.cssText='width:auto;max-width:100%;min-width:0;min-height:36px;cursor:pointer;appearance:auto;';
+    const syncMobileStatus=()=>{mobileSelect.value=select.value;mobileSelect.dataset.status=select.value;mobileSelect.dataset.continuityResponsibility=select.dataset.continuityResponsibility||'';mobileSelect.disabled=select.disabled||['CONTINUAR ROTA','TRANSFERIR CARRO'].includes(status);};
+    syncMobileStatus();
+    mobileSelect.onchange=async()=>{select.value=mobileSelect.value;styleStatus();mobileSelect.disabled=true;try{await select.onchange();}finally{styleStatus();syncMobileStatus();}};
+    mobileState.replaceWith(mobileSelect);
+   }
    const gm=document.createElement('select');gm.className='sac-inline-select sac-gm-select';
    for(const [value,label] of [['','—'],['GM OK','GM OK'],['ROTA ATRIBUIDA','ROTA ATRIBUÍDA'],['ENTREGANDO','ENTREGANDO'],['FINALIZAÇÃO','FINALIZAÇÃO'],['NÃO USOU GM','NÃO USOU GM']]){
     const o=document.createElement('option');o.value=value;o.textContent=label;gm.append(o);
