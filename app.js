@@ -1,3 +1,4 @@
+import {financialEvidence} from './lib/financial-intelligence-v76.mjs?v=7.6.0';
 import {route360Evidence, uniqueEvidence as route360Unique} from './lib/route360-v74.mjs?v=7.4.0';
 import {categories as towerCategories, scopedRoutes as towerScope, analyzeRoutes as towerAnalyze, searchEntries as towerSearch, routeTotals as towerTotals} from './lib/control-tower-v73.mjs?v=7.3.0';
 import {buildPaymentPdf} from './lib/quitacao-pdf.mjs';
@@ -3226,6 +3227,17 @@ function renderDailyProfitability(rows){
  renderDailyMobile(panel,days,aggregate(rows),fields,fmt,expanded,()=>renderDailyProfitability(rows));
  const exp=document.createElement('button');exp.type='button';exp.className='secondary';exp.textContent='Exportar CSV';exp.onclick=()=>{const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const lines=[fields.map(x=>x[1]),...days.map(g=>fields.map(([k])=>fmt(k,g[k]))),fields.map(([k])=>k==='date'?'TOTAL':fmt(k,aggregate(rows)[k]))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(l=>l.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rentabilidade-diaria.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};panel.append(exp);
 }
+// V7.6 — presentation of the existing calculated scope, never an additional financial calculation rule.
+function renderFinancialIntelligence(rows,complete){
+ const host=$('management-financial-intelligence');if(!host||!financeOwner)return;
+ const evidence=financialEvidence(rows,complete),fmt=managementMoney;
+ const items=[['Planos com cálculo completo',evidence.complete+' / '+evidence.total],['Custo agregado por entrega*',fmt(evidence.costPerDelivery)],['Receita líquida por entrega*',fmt(evidence.netPerDelivery)],['Margem estimada por entrega*',fmt(evidence.marginPerDelivery)]];
+ host.innerHTML=`<h2>Inteligência financeira</h2><p class="muted">Cobertura dos cálculos e indicadores unitários do mesmo recorte.</p><div class="fin-v76-grid">${items.map(([label,value])=>`<div><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('')}</div><p class="muted">* Apenas planos com cálculo completo e quantidade de entregas válida. Base: ${evidence.deliveries==null?'indisponível':topNum(evidence.deliveries)+' entregas previstas'}. Não representa resultado realizado ou comprovante de pagamento.</p><details><summary>${evidence.pending.length} plano(s) com cálculo pendente</summary><label for="fin-v76-search">Pesquisar pendências por plano ou motorista</label><input type="search" id="fin-v76-search" placeholder="Plano ou motorista"/><div id="fin-v76-list" class="fin-v76-list"></div><button id="fin-v76-more" type="button" class="secondary hidden">Mostrar mais</button></details>${evidence.linked.length?`<p class="muted">${evidence.linked.length} plano(s) secundário(s) vinculado(s) a outro plano: conferir a operação combinada, não somar o custo duas vezes.</p>`:''}`;
+ let limit=25;const search=$('fin-v76-search'),list=$('fin-v76-list'),more=$('fin-v76-more');
+ const redraw=()=>{const q=norm(search.value),matches=evidence.pending.filter(({row:r})=>!q||norm(r.plan+' '+r.driver+' '+r.city).includes(q));list.innerHTML=matches.length?matches.slice(0,limit).map(({row:r,missing})=>`<div class="fin-v76-item"><strong>Plano ${esc(r.plan||'—')} · ${esc(coreBranchName(r.branch||'SUMARE'))}</strong><small>${esc(r.driver||'Sem motorista')} · ${esc(r.date?brDate(r.date):'Sem data')}</small><span>${esc(missing.join(' · '))}</span></div>`).join(''):'<p class="muted">Nenhuma pendência encontrada.</p>';more.classList.toggle('hidden',matches.length<=limit);};
+ search.oninput=()=>{limit=25;redraw();};more.onclick=()=>{limit+=25;redraw();};redraw();
+}
+
 function renderManagement(){
  requireFinanceOwner();
  const data=managementBillingCache||[];
@@ -3240,6 +3252,7 @@ function renderManagement(){
  renderDailyProfitability(rows);
  const scope=managementScope(rows),{complete,revenue,cost,margin,net}=scope;
  const incomplete=rows.length-complete.length;
+ renderFinancialIntelligence(rows,complete);
  const neg=complete.filter(r=>r.margin<0);
  const kpis=[rows.length,managementMoney(revenue),managementMoney(net),managementMoney(cost),managementMoney(margin),neg.length];
  topKpiUpdate('management',kpis);
