@@ -2620,7 +2620,7 @@ async function buildBillingSnapshot(){requireFinanceOwner();
  const londrinaRows=data.some(r=>r.branch_code==='LONDRINA')?await rpc('pcd_core_londrina_finance_list'):[];
  const londrinaTerms=new Map((londrinaRows||[]).map(x=>[String(x.route_id),x]));
  let londrinaTariffs=[];if(londrinaRows.length){try{londrinaTariffs=(await rpc('pcd_core_londrina_tariff_preview')).rows||[];}catch(e){console.warn('Prévia de Londrina indisponível',e.message);}}
- const grouped=new Map();for(const r of data){const key=r.parent_route_id!=null?'CONTINUIDADE|'+String(r.id):String(r.plan_number)+'|'+String(r.route_date||r.loading_on||'')+'|'+String(r.vehicle_profile||'');if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
+ const grouped=new Map();for(const r of data){const key=r.parent_route_id!=null?'CONTINUIDADE|'+String(r.id):String(r.branch_code||'SUMARE')+'|'+String(r.plan_number)+'|'+String(r.route_date||r.loading_on||'')+'|'+String(r.vehicle_profile||'');if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
  const result=[],metadata=[],summaryRows=[],filterFacts=[];for(const group of grouped.values()){
   const r=group[0],plan=String(r.plan_number),noteCities=[...(invoiceCities.get(plan)||[])],cityList=noteCities.length?noteCities:[...new Set(group.map(x=>billingNorm(x.city)).filter(Boolean))];
   const contractedProfile=billingNorm(r.vehicle_profile);
@@ -2628,7 +2628,7 @@ async function buildBillingSnapshot(){requireFinanceOwner();
   const embarkedProfile=driver?.profile?billingNorm(driver.profile):null;
   const prof=embarkedProfile||contractedProfile;
   if(r.branch_code==='LONDRINA'){
-   const id=String(r.id),dateKey=r.route_date||r.loading_on||'',terms=londrinaTerms.get(id)||{},tariff=londrinaTariffs.find(t=>String(t.plan_number)===plan&&String(t.loading_date)===String(r.loading_on));
+   const id=String(r.id),dateKey=r.route_date||r.loading_on||'',terms=londrinaTerms.get(id)||{},tariffMatches=londrinaTariffs.filter(t=>String(t.plan_number)===plan&&String(t.loading_date).slice(0,10)===String(r.loading_on).slice(0,10)),tariff=tariffMatches.length===1?tariffMatches[0]:null;
    const weight=Number(r.gross_weight||0),deliveries=Number(r.delivery_count||0),goods=invoiceValues.get(plan)?.sum??null;
    const groupedSecondary=terms.group_secondary===true;
    const freight=terms.freight==null?null:Number(terms.freight),toll=terms.toll==null?null:Number(terms.toll),comp=terms.complement==null?null:Number(terms.complement),total=terms.payable==null?null:Number(terms.payable),advance=total==null?null:Math.round(((freight+comp)*.5+toll)*100)/100;
@@ -2691,6 +2691,40 @@ async function buildBillingSnapshot(){requireFinanceOwner();
  billingSnapshot={result,metadata,summaryRows,filterFacts,at:Date.now()};
  renderBillingSnapshot(billingSnapshot);
 }
+
+// Financial Experience 1.0 — contribuição direta preliminar, sem alterar pagamentos.
+function londrinaDirectGroups(rows,allRows){
+ const groups=new Map();
+ const key=r=>r.groupId?'group:'+r.groupId:'route:'+r.id;
+ for(const r of rows.filter(r=>r.branch==='LONDRINA')){
+  const k=key(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);
+ }
+ return [...groups].map(([k,items])=>{
+  const all=allRows.filter(r=>r.branch==='LONDRINA'&&key(r)===k);
+  const owners=all.filter(r=>!r.groupedSecondary);
+  const owner=owners.length===1?owners[0]:null;
+  const complete=all.length===items.length&&all.every(r=>items.some(i=>i.id===r.id));
+  const valid=v=>v!=null&&Number.isFinite(Number(v))&&Number(v)>=0;
+  const revenue=complete&&items.every(r=>valid(r.revenuePreview)&&Number(r.revenuePreview)>0)?items.reduce((n,r)=>n+Number(r.revenuePreview),0):null;
+  const cost=complete&&owner&&valid(owner.total)?Number(owner.total):null;
+  const contribution=revenue!=null&&cost!=null?Math.round((revenue-cost)*100)/100:null;
+  return {plans:items.map(r=>r.plan).join(' + '),driver:owner?.driver||items[0].driver,date:owner?.date||items[0].date,revenue,cost,contribution,complete};
+ });
+}
+function renderLondrinaDirectPanel(host,rows,allRows){
+ const id=host.id+'-londrina-direct';let panel=$(id);
+ const groups=londrinaDirectGroups(rows,allRows);
+ if(!groups.length){panel?.remove();return;}
+ if(!panel){panel=document.createElement('section');panel.id=id;host.after(panel);}
+ panel.style.cssText='margin:12px 0;padding:14px;border:1px solid #dbe5ee;border-radius:12px;background:#fff;overflow:auto';
+ const known=groups.filter(g=>g.contribution!=null);
+ const sum=(arr,k)=>arr.length?arr.reduce((n,g)=>n+Number(g[k]),0):null;
+ const cost=sum(groups.filter(g=>g.cost!=null),'cost'),rev=sum(known,'revenue'),contribution=sum(known,'contribution');
+ const pct=rev>0?managementPct(contribution/rev*100):'—';
+ const money=v=>v==null?'—':managementMoney(v);
+ panel.innerHTML='<h3>Financial Experience 1.0 · Londrina</h3><p class="muted">Contribuição direta preliminar, antes de tributos e despesas. Grupos parcialmente filtrados não entram no cálculo.</p><div class="management-kpi-grid">'+[['Operações no filtro',groups.length],['Custos negociados',money(cost)],['Receita tarifária comparável',money(rev)],['Contribuição direta',money(contribution)],['Margem direta',pct],['Operações pendentes',groups.length-known.length]].map(([label,value])=>'<article class="management-kpi"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></article>').join('')+'</div><div style="overflow:auto">'+table(['Planos','Motorista','Data','Receita preliminar','Custo único','Contribuição direta','Margem direta'],groups.map(g=>[g.plans,g.driver,billingBR(g.date),money(g.revenue),money(g.cost),money(g.contribution),g.contribution==null?'Pendente':managementPct(g.contribution/g.revenue*100)]))+'</div>';
+}
+
 function renderBillingSnapshot(snapshot){
  const {result,metadata,summaryRows,filterFacts}=snapshot;
  const dateFrom=$('billing-date-from')?.value||'',dateTo=$('billing-date-to')?.value||'';
@@ -2706,6 +2740,7 @@ function renderBillingSnapshot(snapshot){
  topKpiUpdate('billing',[topNum(filteredSummary.length),sumKnown('revenue'),sumKnown('total'),sumKnown('margin'),topNum(filteredSummary.filter(x=>payStatus(x)==='pending').length),topNum(filteredSummary.filter(x=>payStatus(x)==='settled').length)]);
  paymentCandidates=filteredSummary.filter(r=>!payNoBoard(r)&&(r.branch!=='LONDRINA'||(r.driver&&r.total!=null&&r.total>0)));
  billingSummaryRender(filteredSummary);
+ renderLondrinaDirectPanel($('billing-stats'),filteredSummary,summaryRows);
  managementBillingCache=summaryRows.map((x,i)=>({...x,profile:filterFacts[i]?.profile||''}));
  billingPage=Math.min(Math.max(0,billingPage),Math.max(0,Math.ceil(filteredResult.length/50)-1));
  const pageStart=billingPage*50;const visibleResult=filteredResult.slice(pageStart,pageStart+50);const visibleMetadata=filteredMeta.slice(pageStart,pageStart+50);
@@ -3030,6 +3065,7 @@ function renderManagement(){
  const kpis=[rows.length,managementMoney(revenue),managementMoney(net),managementMoney(cost),managementMoney(margin),neg.length];
  topKpiUpdate('management',kpis);
  renderManagementSummary(rows,branch,scope,neg);
+ renderLondrinaDirectPanel($('management-cards'),rows,data);
  $('management-info').textContent=`${rows.length} rota(s) no filtro · ${complete.length} com cálculo financeiro completo · ${incomplete} pendente(s).`;
  const metric=$('management-rank-metric').value;
  const minRoutes=Math.max(1,Math.min(1000,Number($('management-min-routes').value)||1));
