@@ -1,0 +1,124 @@
+/* INNOVA Enterprise Experience 8.0 — presentation only.
+   Keep V7 branch colors, status meanings, visibility and layout contracts. */
+body.innova-v7 {
+  --v8-navy:#0b2745;
+  --v8-ink:#152e49;
+  --v8-muted:#50657b;
+  --v8-muted-surface:#edf2f7;
+  --v8-bg:#f0f4f8;
+  --v8-surface:#ffffff;
+  --v8-line:#d7e1eb;
+  --v8-accent:#f9c65c;
+  --v8-focus:#17679e;
+  --v8-positive:#227965;
+  --v8-warning:#98601b;
+  --v8-danger:#ac4141;
+  --v8-radius:12px;
+  --v8-control:9px;
+  --v7-navy:var(--v8-navy);
+  --v7-ink:var(--v8-ink);
+  --v7-muted:var(--v8-muted);
+  --v7-bg:var(--v8-bg);
+  --v7-surface:var(--v8-surface);
+  --v7-line:var(--v8-line);
+  --v7-accent:var(--v8-accent);
+  --v7-radius:var(--v8-radius);
+  --v7-control:var(--v8-control);
+  --v71-kpi-blue:#295c89;
+  --v71-kpi-green:var(--v8-positive);
+  --v71-kpi-amber:var(--v8-warning);
+  --v71-kpi-red:var(--v8-danger);
+  -webkit-font-smoothing:antialiased;
+}
+body.innova-v7 .top {
+  background:linear-gradient(105deg,#0b2745 0%,#163956 100%);
+}
+body.innova-v7.v7-people header {
+  background:linear-gradient(105deg,#0b2745 0%,#163956 100%);
+}
+body.innova-v7 .top {border-bottom:1px solid #36506a;}
+body.innova-v7 .sidebar {background:#102b46;}
+body.innova-v7 .sidebar-nav button.active {
+  background:#234663!important;
+  border-inline-start-color:var(--v8-accent);
+}
+body.innova-v7 .top :is(#logout,#global-search-header,.mobile-menu-toggle) {
+  border-radius:var(--v8-control);
+  background:#ffffff0e;
+  border-color:#ffffff38;
+}
+body.innova-v7 :is(button,input,select,textarea,a,summary):focus-visible {
+  outline:3px solid var(--v8-focus);
+  outline-offset:2px;
+}
+body.innova-v7 :is(.top,.sidebar) :is(button,a,select,input):focus-visible,
+body.innova-v7.v7-people header :is(button,a,select,input):focus-visible {
+  outline-color:var(--v8-accent);
+}
+body.innova-v7 .data-panel h1 {
+  letter-spacing:-.035em;
+}
+body.innova-v7 .data-panel h2 {
+  letter-spacing:-.025em;
+}
+/* Uniform KPI surface with existing semantic accent retained. */
+body.innova-v7 #main #innova-top-kpis > .stat,
+body.innova-v7 #main #billing-stats > div[data-billing-metric],
+body.innova-v7 #main #ops-kpis > .ops-metric,
+body.innova-v7 #main #panel-management .management-kpi,
+body.innova-v7 #main #panel-protocols .pr-kpi,
+body.innova-v7 :is(.pay-kpis,.pay-overview-kpis) > div,
+body.innova-v7.v7-people #cards > article {
+  border-radius:var(--v8-radius)!important;
+  box-shadow:none!important;
+  font-variant-numeric:tabular-nums;
+}
+body.innova-v7 #main :is(.management-kpi-label,.ops-metric small,.pr-kpi small) {
+  font-weight:550;
+  line-height:1.35;
+}
+body.innova-v7 #main :is(.tower-kpi,.fin-v76-grid>div,.route360-grid>div) {
+  border-radius:var(--v8-radius);
+  border-color:var(--v8-line);
+  background:var(--v8-surface);
+  font-variant-numeric:tabular-nums;
+}
+/* Tower top accent identifies severity; don't overwrite it with a neutral border. */
+body.innova-v7 #main .tower-kpi {border-top-color:var(--v8-warning);}
+body.innova-v7 #main .tower-kpi[data-tone=danger] {border-top-color:var(--v8-danger);}
+body.innova-v7 #main .tower-kpi[aria-pressed=true] {background:var(--v8-muted-surface);}
+body.innova-v7 #main :is(.ops-v72-driver,.tower-item,.fin-v76-item,.global-v77-result) {
+  border-radius:var(--v8-radius);
+  box-shadow:none;
+}
+body.innova-v7 #main .ops-v72-expanded {background:#f3f6f9;}
+body.innova-v7 #main .route360-link {border-radius:var(--v8-control);}
+/* Controls remain compact; do not alter filters, button sizing or visibility. */
+body.innova-v7 .data-panel :is(input:not([type=checkbox]):not([type=radio]),select,textarea),
+body.innova-v7.v7-people :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+  border-radius:var(--v8-control);
+}
+body.innova-v7 .data-panel table th {background:#edf2f7;color:#3b536d;}
+body.innova-v7.v7-people :is(main,article,dialog) {border-radius:var(--v8-radius);}
+body.innova-v7.v7-people table th {background:#edf2f7;color:#3b536d;}
+body.innova-v7.v7-people header h1 {letter-spacing:-.035em;}
+@media(max-width:740px) {
+  body.innova-v7 .v7-bottom-nav {
+    background:var(--v8-surface);
+    border-top:1px solid var(--v8-line);
+  }
+  body.innova-v7 .v7-bottom-nav button {
+    color:var(--v8-muted);
+    border-radius:10px;
+    font-weight:600;
+    transition:background-color .15s,color .15s;
+  }
+  body.innova-v7 .v7-bottom-nav button[aria-current=page] {
+    background:#e3ebf3;
+    color:var(--v8-navy);
+    box-shadow:inset 0 -2px 0 var(--v8-accent);
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  body.innova-v7 .v7-bottom-nav button {transition:none!important;}
+}
