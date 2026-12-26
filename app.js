@@ -664,7 +664,7 @@ async function loadOperationalSummary(){
   const rootIds=new Set(executed.map(r=>String(rootOf(r).id)));
   const families=new Map();for(const r of executed){const root=rootOf(r),key=String(root.id);if(!families.has(key))families.set(key,{root,routes:[]});families.get(key).routes.push(r);}
   const plans=[...new Set([...families.values()].flatMap(f=>[f.root,...f.routes].map(r=>String(r.plan_number||'').trim()).filter(Boolean)))];
-  const invoices=[];for(let i=0;i<plans.length;i+=25){const part=plans.slice(i,i+25);invoices.push(...await opsFetchPages('pcd_v8_invoices','id,plan_number,invoice_number,customer_code,customer_name,city',q=>q.in('plan_number',part)));}
+  const invoiceParts=[];for(let i=0;i<plans.length;i+=50)invoiceParts.push(plans.slice(i,i+50));const invoices=[];for(let i=0;i<invoiceParts.length;i+=4){const batches=await Promise.all(invoiceParts.slice(i,i+4).map(part=>opsFetchPages('pcd_v8_invoices','id,plan_number,invoice_number,customer_code,customer_name,city',q=>q.in('plan_number',part))));for(const batch of batches)invoices.push(...batch);}
   const invoiceByPlan=new Map();for(const inv of invoices){const key=String(inv.plan_number||'').trim();if(!invoiceByPlan.has(key))invoiceByPlan.set(key,[]);invoiceByPlan.get(key).push(inv);}
   // Ocorrências encerradas ou abertas podem indicar insucesso; penalizar apenas encerramento REENTREGA/DEVOLUÇÃO.
   // Ocorrências são opcionais para o resumo: falhas de permissão não podem ocultar os indicadores de rotas.
@@ -674,11 +674,12 @@ async function loadOperationalSummary(){
   const occ=[];let occurrenceWarning='',occurrenceSource='RPC SAC';
   const normalizedPlans=[...new Map(plans.map(p=>[norm(p),p])).values()];
   const failedPlans=[];let cursor=0;
+  const opsReadRetry=async(name,args)=>{for(let attempt=0;;attempt++){try{return await rpc(name,args);}catch(e){if(attempt>=2||!/load failed|fetch|network|timeout|502|503|504/i.test(String(e.message||e)))throw e;await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));}}};
   const worker=async()=>{
    while(cursor<normalizedPlans.length){
     const plan=normalizedPlans[cursor++];
     try{
-     const rows=await rpc('pcd_v9_list_occurrences',{p_plan:plan});
+     const rows=await opsReadRetry('pcd_v9_list_occurrences',{p_plan:plan});
      if(!Array.isArray(rows))throw Error('Resposta SAC não é uma lista');
      for(const row of rows){
       occ.push({...row,plan_number:row.plan_number||plan,
@@ -698,13 +699,13 @@ async function loadOperationalSummary(){
   // V18.4: a listagem SAC pode omitir o resultado de encerramento.
   // Consultar o histórico da própria ocorrência (RPC já utilizada na Gestão SAC)
   // para obter status e closing_result, sem acesso direto à tabela protegida.
-  const needsHistory=occ.filter(o=>Number.isSafeInteger(Number(o.id))&&Number(o.id)>0&&(!o.closing_result||!o.status));
+  const needsHistory=occ.filter(o=>Number.isSafeInteger(Number(o.id))&&Number(o.id)>0&&(!o.status||(norm(o.status)==='ENCERRADA'&&!o.closing_result)));
   const historyFailures=[];let historyCursor=0;
   const historyWorker=async()=>{
    while(historyCursor<needsHistory.length){
     const o=needsHistory[historyCursor++];
     try{
-     const h=await rpc('pcd_v92_history',{p_occurrence_id:Number(o.id)});
+     const h=await opsReadRetry('pcd_v92_history',{p_occurrence_id:Number(o.id)});
      if(!h||typeof h!=='object')throw Error('Histórico sem dados');
      o.status=h.status??h.occurrence?.status??o.status;
      o.closing_result=h.closing_result??h.occurrence?.closing_result??o.closing_result;
