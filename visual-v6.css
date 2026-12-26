@@ -1435,3 +1435,47 @@ body:has(#panel-protocols:not(.hidden)) #innova-top-kpis{display:none!important}
  #route-table .program-mobile-footer :is(.program-action-primary,.program-action-details,.program-action-more){padding:6px!important}
 }
 @media(prefers-reduced-motion:reduce){body #main-sidebar{transition:none!important}}
+
+/* 5.2.9.5 — Londrina: compact tariff breakdown and live direct margin. */
+.londrina-decision{display:grid;gap:10px;min-width:0}
+.londrina-decision .londrina-decision-caption{font-size:11px;line-height:1.5;color:#526b82;margin:0}
+.londrina-revenue-review{border:1px solid #d7e2ed;border-radius:10px;background:#fff;overflow:hidden;min-width:0}
+.londrina-revenue-heading{display:flex;align-items:baseline;justify-content:space-between;gap:5px;flex-wrap:wrap;background:#edf5fb;padding:10px 12px}
+.londrina-revenue-heading h3{font-size:13px;color:#12395b;margin:0;font-weight:700}
+.londrina-revenue-heading small{font-size:10px;color:#526b82;overflow-wrap:anywhere}
+.londrina-revenue-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(76px,auto);align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #e5edf4}
+.londrina-revenue-row>div{min-width:0;overflow-wrap:anywhere}
+.londrina-revenue-row strong{color:#153d60;font-size:13px;font-variant-numeric:tabular-nums}
+.londrina-revenue-owner{font-size:10px;font-weight:600;color:#07618c;background:#e4f4fb;border-radius:4px;padding:2px 5px;margin-left:6px}
+.londrina-revenue-meta{display:block;font-size:11px;color:#526b82;line-height:1.4;margin-top:3px}
+.londrina-revenue-value{text-align:right;display:grid;gap:3px;max-width:150px}
+.londrina-revenue-value small{font-size:10px;color:#8a570d;line-height:1.3}
+.londrina-revenue-value.is-pending strong{color:#8a570d}
+.londrina-revenue-total{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:#f5f8fc;color:#14395b;font-size:12px}
+.londrina-revenue-total strong{font-size:18px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.londrina-revenue-warning{margin:0!important;padding:9px 12px;background:#fff5e1;color:#81530c;font-size:11px;line-height:1.5;border-top:1px solid #f5e0b7}
+.londrina-decision-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
+.londrina-decision-kpis>div{display:flex;flex-direction:column;gap:5px;min-width:0;padding:9px;border:1px solid #dce5ee;border-radius:8px;background:#f8fafc;color:#14395b}
+.londrina-decision-kpis span{font-size:11px;font-weight:600;line-height:1.25;min-height:2.5em}
+.londrina-decision-kpis strong{font-size:15px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.londrina-decision-kpis small{font-size:10px;line-height:1.3;font-weight:600}
+.londrina-margin.is-positive{background:#e7f5ed;border-color:#b9e0c9;color:#176344}
+.londrina-margin.is-negative{background:#fce9e9;border-color:#efc2c2;color:#a33a3a}
+.londrina-margin:is(.is-caution,.is-pending){background:#fff4df;border-color:#f1dcb0;color:#81530c}
+.londrina-decision-ceiling{font-size:12px;color:#12395b;background:#edf5fb;padding:9px 11px;border-radius:8px;margin:6px 0 0!important}
+.londrina-neg-inputs{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.londrina-neg-inputs>div{min-width:0}
+.londrina-decision :is(input,select){box-sizing:border-box;max-width:100%;width:100%;min-width:0}
+.londrina-decision label{font-size:12px;font-weight:600;color:#526b82;line-height:1.4}
+.londrina-decision #neg-toll{margin:0;font-size:12px;color:#526b82}
+@media(max-width:740px){
+ #modalbg .londrina-decision{gap:9px}
+ #modalbg .londrina-revenue-heading,#modalbg .londrina-revenue-row,#modalbg .londrina-revenue-total{padding:8px 9px}
+ #modalbg .londrina-revenue-value{max-width:107px}
+ #modalbg .londrina-decision-kpis>div{padding:7px 5px}
+ #modalbg .londrina-decision-kpis strong{font-size:13px}
+ #modalbg .londrina-decision-kpis span{font-size:10px}
+ #modalbg .londrina-decision :is(input,select){min-height:44px!important;font-size:16px!important}
+}
+
+.londrina-revenue-source{display:block;margin-top:3px;color:#08668d;font-size:10px;font-weight:650;line-height:1.35}

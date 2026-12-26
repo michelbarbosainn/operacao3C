@@ -643,17 +643,90 @@ function sacRouteMatchesInvoice(route,invoice){
 
  // Rotas verificadas aguardando liberação: consulta gerencial, fora de totais e de quaisquer mutações.
 
+ // Read-only decision support: exact plan + original loading date; never treat missing/zero tariff as revenue.
+ let londrinaDecisionGeneration=0;
+ const londrinaDecisionMoney=value=>value==null?'—':Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ const londrinaDecisionDate=value=>String(value||'').slice(0,10);
+ function londrinaPositiveTariff(value){const n=value==null||String(value).trim()===''?NaN:Number(value);return Number.isFinite(n)&&n>0?Math.round(n*100):null;}
+ function buildLondrinaRevenueReview(members,preview,reportedRevenue){
+  const valid=preview?.financial_posting===false&&Array.isArray(preview.rows);
+  const rows=members.map(member=>{
+   const plan=String(member.plan),date=londrinaDecisionDate(member.loading_on||member.loading_date);
+   const matches=valid&&date?preview.rows.filter(t=>String(t.plan_number)===plan&&londrinaDecisionDate(t.loading_date)===date):[];
+   const t=matches.length===1?matches[0]:null;
+   const cents=t?.status==='PREVIA_CALCULADA'?londrinaPositiveTariff(t.tariff_reference):null;
+   const issue=cents!==null?'':!valid?'Consulta indisponível':matches.length>1?'Referência duplicada':!t?'Referência não localizada':t.status==='REVISAR_FAIXA'?'Faixa divergente':'Tarifa ou município pendente';
+   return {plan,date,city:member.city||t?.route_name||'',profile:t?.profile||null,mode:t?.mode||null,band:t?.band??null,deliveries:t?.deliveries??null,tariffSource:t?.tariff_source??null,cents,issue,owner:member.owner===true};
+  });
+  const known=rows.filter(row=>row.cents!==null);
+  const subtotal=known.reduce((sum,row)=>sum+row.cents,0);
+  const total=rows.length>0&&known.length===rows.length?subtotal:null;
+  const reported=reportedRevenue===undefined?undefined:londrinaPositiveTariff(reportedRevenue);
+  const consistent=reported===undefined||total===reported;
+  return {rows,version:valid?preview.version:null,total,subtotal,pending:rows.length-known.length,consistent,revenue:total!==null&&consistent?total/100:null};
+ }
+ async function loadLondrinaRevenueReview(members,reportedRevenue){
+  let preview=null;
+  try{preview=await rpc('pcd_core_londrina_tariff_preview',members.length===1?{p_plan:String(members[0].plan)}:{});}catch(e){console.warn('Receita preliminar de Londrina indisponível:',e.message);}
+  return buildLondrinaRevenueReview(members,preview,reportedRevenue);
+ }
+ function londrinaReviewMembers(route,group,data){
+  const plan=String(route.plan_number),date=route.loading_date||route.loading_on;
+  if(!data.group_id)return [{plan,loading_on:date,city:route.city||route.route_name,owner:true}];
+  const expected=(data.group_plans||[]).map(String);
+  const actual=(group?.members||[]).map(m=>({plan:String(m.plan),loading_on:m.loading_on||m.loading_date,city:m.city,owner:Number(m.route_id)===Number(group.owner_route_id)}));
+  if(group?.group_id===data.group_id&&expected.length>0&&new Set(expected).size===expected.length&&actual.length===expected.length&&actual.every(m=>expected.includes(m.plan)&&m.loading_on)&&new Set(actual.map(m=>m.plan)).size===actual.length)return actual;
+  // With an unverified group, show the requested members but do not guess original dates.
+  return expected.map(p=>({plan:p,loading_on:null,owner:p===plan}));
+ }
+ function renderLondrinaRevenueReview(review){
+  const money=londrinaDecisionMoney;
+  const rows=review.rows.map(row=>{
+   const attributes=[row.city,row.mode,row.profile,row.band==null?'':'Faixa '+row.band,row.deliveries==null?'':row.deliveries+' '+(Number(row.deliveries)===1?'entrega':'entregas')].filter(Boolean).join(' · ');
+   return '<div class="londrina-revenue-row"><div><strong>'+esc(row.plan)+'</strong>'+(row.owner&&review.rows.length>1?'<small class="londrina-revenue-owner">Principal</small>':'')+'<span class="londrina-revenue-meta">'+esc(attributes||'Detalhes tarifários indisponíveis')+'</span>'+(row.tariffSource==='FIORINO_FRACIONADO'?'<span class="londrina-revenue-source">Receita: tabela FIORINO fracionado</span>':'')+'</div><div class="londrina-revenue-value'+(row.cents===null?' is-pending':'')+'">'+(row.cents===null?'<strong>—</strong><small>'+esc(row.issue)+'</small>':'<strong>'+esc(money(row.cents/100))+'</strong>')+'</div></div>';
+  }).join('');
+  const total=review.total===null?'—':money(review.total/100);
+  let notice='';
+  if(review.pending)notice='<p class="londrina-revenue-warning">Receita não confirmada em '+review.pending+' de '+review.rows.length+' plano(s). '+(review.subtotal>0?'Subtotal identificado: '+esc(money(review.subtotal/100))+'. ':'')+'A margem do conjunto permanece pendente.</p>';
+  if(!review.consistent&&!review.pending)notice='<p class="londrina-revenue-warning">A soma tarifária não coincide com a receita da negociação. Revise a referência antes de utilizar a margem.</p>';
+  if(!review.rows.length)notice='<p class="londrina-revenue-warning">Não foi possível identificar os planos do grupo. Receita e margem pendentes.</p>';
+  return '<section class="londrina-revenue-review" aria-label="Receita pela tabela de fretes"><div class="londrina-revenue-heading"><h3>Receita pela tabela de fretes</h3>'+(review.version?'<small>'+esc(review.version)+'</small>':'')+'</div>'+rows+'<div class="londrina-revenue-total"><span>Receita preliminar '+(review.rows.length>1?'combinada':'do plano')+'</span><strong>'+esc(total)+'</strong></div>'+notice+'</section>';
+ }
+ function londrinaDecisionMetrics(revenue,freight,extra,toll,target){
+  const cents=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?Math.round(v*100):null;
+  const r=cents(revenue),f=cents(freight),a=cents(extra),t=cents(toll);
+  const cost=f!==null&&a!==null&&t!==null?f+a+t:null;
+  const contribution=r!==null&&r>0&&cost!==null?r-cost:null;
+  const margin=contribution===null?null:contribution/r*100;
+  const goal=typeof target==='number'&&Number.isFinite(target)&&target>=0&&target<=100?target:null;
+  const ceiling=r!==null&&r>0&&a!==null&&t!==null&&goal!==null?Math.floor(r*(1-goal/100)+1e-8)-a-t:null;
+  const tone=margin===null?'pending':margin<0?'negative':margin===0||(goal!==null&&margin<goal)?'caution':'positive';
+  return {cost:cost===null?null:cost/100,contribution:contribution===null?null:contribution/100,margin,ceiling:ceiling===null?null:ceiling/100,tone};
+ }
+ function renderLondrinaDecisionMetrics(metrics){
+  const money=londrinaDecisionMoney,pct=metrics.margin===null?'—':metrics.margin.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+  const status=metrics.tone==='pending'?'Pendente':metrics.tone==='negative'?'Margem negativa':metrics.tone==='caution'?'Atenção à margem':'Margem positiva';
+  return '<div class="londrina-decision-kpis"><div><span>Custo direto</span><strong>'+esc(money(metrics.cost))+'</strong></div><div><span>Contribuição direta</span><strong>'+esc(money(metrics.contribution))+'</strong></div><div class="londrina-margin is-'+metrics.tone+'"><span>Margem direta</span><strong>'+esc(pct)+'</strong><small>'+status+'</small></div></div>'+(metrics.ceiling===null?'':'<p class="londrina-decision-ceiling">'+(metrics.ceiling<0?'Meta inviável com os adicionais e o pedágio informados.':'Frete agregado máximo para a meta: <strong>'+esc(money(metrics.ceiling))+'</strong>')+'</p>');
+ }
  async function openLondrinaGroup(route){
   if(!financeOwner||!route.id)throw Error('Selecione uma rota operacional de Londrina.');
+  const ctx=coreContext,generation=++londrinaDecisionGeneration;
   const data=await rpc('pcd_core_londrina_group_context',{p_route_id:Number(route.id)});
+  if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;
   if(data.group_id){
    const owner=(data.members||[]).find(m=>Number(m.route_id)===Number(data.owner_route_id));
-   const rows=(data.members||[]).map(m=>'<li>'+esc(m.plan)+' · '+esc(m.city||'')+(Number(m.route_id)===Number(data.owner_route_id)?' — <b>Plano principal</b>':' — Frete vinculado')+'</li>').join('');
-   modal('Frete combinado · Londrina',String(data.driver||'')+' · '+brDate(data.date),'<p class="note">Um custo para todos os planos; cada plano mantém receita e notas fiscais individuais.</p><ul>'+rows+'</ul><div class="row"><button type="button" class="secondary" id="group-negotiate">Negociar frete do grupo</button></div>'+(data.locked?'<p class="note">Agrupamento bloqueado por pagamento ou solicitação.</p>':'<p class="note">Desfazer o grupo cancela sua negociação para novos pagamentos e preserva o histórico.</p>'),async()=>{
+   const members=(data.members||[]).map(m=>({...m,owner:Number(m.route_id)===Number(data.owner_route_id)}));
+   let saved=null;
+   if(owner)try{const result=await rpc('pcd_core_londrina_negotiation',{p_plan:String(owner.plan),p_loading_date:londrinaDecisionDate(owner.loading_on)});if(result?.financial_posting===false&&result.group_id===data.group_id)saved=result;}catch(e){console.warn('Negociação do grupo indisponível:',e.message);}
+   const review=await loadLondrinaRevenueReview(members,saved?saved.revenue:undefined);
+   if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;
+   const amount=v=>v==null||String(v).trim()===''?null:Number(v);
+   const metrics=londrinaDecisionMetrics(review.revenue,amount(saved?.freight),amount(saved?.complement),amount(saved?.toll),null);
+   modal('Frete combinado · Londrina',String(data.driver||'')+' · '+brDate(data.date),'<div class="londrina-decision"><p class="londrina-decision-caption">Receita individual por plano; um único custo para o grupo.</p>'+renderLondrinaRevenueReview(review)+renderLondrinaDecisionMetrics(metrics)+(saved?.freight!=null?'<p class="londrina-decision-caption">Frete agregado '+esc(londrinaDecisionMoney(saved.freight))+' · Adicionais '+esc(londrinaDecisionMoney(saved.complement))+' · Pedágio '+esc(londrinaDecisionMoney(saved.toll))+'</p>':'<p class="londrina-decision-caption">Sem custo de negociação disponível para simular.</p>')+'<p class="londrina-decision-caption">Estimativa direta, antes de tributos e despesas administrativas.</p><div class="row"><button type="button" class="secondary" id="group-negotiate">Negociar frete do grupo</button></div></div>'+(data.locked?'<p class="note">Agrupamento bloqueado por pagamento ou solicitação.</p>':'<p class="note">Desfazer o grupo cancela sua negociação para novos pagamentos e preserva o histórico.</p>'),async()=>{
     if(!confirm('Desfazer o agrupamento? O frete combinado deixará de ser utilizado.'))throw Error('Operação cancelada.');
     await rpc('pcd_core_londrina_group_remove',{p_group_id:data.group_id});billingSnapshot=null;
    });
-   if(owner)$('group-negotiate').onclick=()=>openLondrinaNegotiation({id:owner.route_id,plan_number:owner.plan,loading_on:owner.loading_on,route_date:owner.route_date},true).catch(e=>message(e.message,true));
+   if(owner)$('group-negotiate').onclick=()=>openLondrinaNegotiation({id:owner.route_id,plan_number:owner.plan,loading_on:owner.loading_on,route_date:owner.route_date,city:owner.city},true,data).catch(e=>message(e.message,true));else $('group-negotiate').disabled=true;
    $('modal-save').textContent='Desfazer agrupamento';if(data.locked)$('modal-save').classList.add('hidden');
    return;
   }
@@ -667,24 +740,28 @@ function sacRouteMatchesInvoice(route,invoice){
    await rpc('pcd_core_londrina_group_create',{p_owner:Number(route.id),p_members:ids});billingSnapshot=null;
   });$('modal-save').textContent='Combinar fretes';if(!eligible)$('modal-save').classList.add('hidden');
  }
- async function openLondrinaNegotiation(route,ownerSelected=false){
+ async function openLondrinaNegotiation(route,ownerSelected=false,groupContext=null){
   if(!financeOwner||!['ADMIN','GESTAO'].includes(coreContext?.role))throw Error('Acesso financeiro restrito');
-  if(route.id&&!ownerSelected){const group=await rpc('pcd_core_londrina_group_context',{p_route_id:Number(route.id)});if(group.group_id&&Number(group.owner_route_id)!==Number(route.id))return openLondrinaGroup(route);}
+  const ctx=coreContext,generation=++londrinaDecisionGeneration;
+  if(route.id&&!ownerSelected){groupContext=await rpc('pcd_core_londrina_group_context',{p_route_id:Number(route.id)});if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;if(groupContext.group_id&&Number(groupContext.owner_route_id)!==Number(route.id))return openLondrinaGroup(route);}
   const args={p_plan:String(route.plan_number),p_loading_date:String(route.loading_date||route.loading_on).slice(0,10)};
-  const ctx=coreContext;
   const data=await rpc('pcd_core_londrina_negotiation',args);
-  if(coreContext!==ctx||!financeOwner||data?.financial_posting!==false)return;
+  if(coreContext!==ctx||!financeOwner||data?.financial_posting!==false||generation!==londrinaDecisionGeneration)return;
+  const review=await loadLondrinaRevenueReview(londrinaReviewMembers(route,groupContext,data),data.revenue);
+  if(coreContext!==ctx||!financeOwner||generation!==londrinaDecisionGeneration)return;
   const operational=data.operational===true;
   const fmt=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const value=v=>v==null?'':String(v);
   const cities=data.cities||[];
-  const html=(data.group_id?'<p><b>Frete combinado:</b> '+esc((data.group_plans||[]).join(' + '))+'</p>':'')+'<p class="note">'+(operational?'Negociação operacional: o frete agregado, adicional e pedágio salvo compõem o custo a pagar após a escala. A receita é apenas preliminar; ICMS e margem fiscal ficam pendentes. Não é um pagamento automático.':'Rascunho gerencial: não autoriza frete, adiantamento, pagamento nem contabilização. A receita é provisória.')+' A contribuição considera apenas custos diretos, sem tributos e despesas administrativas.</p>'+
-   '<div class="filters"><div><label>Receita preliminar '+(data.group_id?'combinada':'do plano')+'</label><strong>'+esc(fmt(data.revenue))+'</strong></div><div><label for="neg-freight">Frete agregado (R$)</label><input id="neg-freight" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.freight))+'"></div><div><label for="neg-extra">Adicionais (R$)</label><input id="neg-extra" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.complement))+'"></div></div>'+
+  const html='<div class="londrina-decision">'+(data.group_id?'<p class="londrina-decision-caption"><strong>Frete combinado:</strong> '+esc((data.group_plans||[]).join(' + '))+'</p>':'')+
+   renderLondrinaRevenueReview(review)+
+   '<div id="neg-result" role="status" aria-live="polite" aria-atomic="true"></div>'+
+   '<div class="londrina-neg-inputs"><div><label for="neg-freight">Frete agregado (R$)</label><input id="neg-freight" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.freight))+'"></div><div><label for="neg-extra">Adicionais (R$)</label><input id="neg-extra" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="'+esc(value(data.complement))+'"></div></div>'+
    '<label for="neg-reason">Justificativa dos adicionais</label><input id="neg-reason" maxlength="500" value="'+esc(data.reason||'')+'">'+
    '<label for="neg-city">Município de referência do pedágio (destinos do plano)</label><select id="neg-city"><option value="">Selecionar município</option>'+cities.map(c=>'<option value="'+esc(c.ibge)+'"'+(c.ibge===data.toll_ibge?' selected':'')+'>'+esc(c.city)+'</option>').join('')+'</select>'+
    '<p id="neg-toll" role="status"></p><div id="neg-register" class="hidden"><label for="neg-toll-amount">Cadastrar pedágio no catálogo Londrina (R$)</label><div class="row"><input id="neg-toll-amount" type="number" min="0" max="100000" step="0.01" inputmode="decimal"><button class="secondary" type="button" id="neg-toll-save">Cadastrar</button></div></div>'+
    '<label for="neg-target">Margem direta desejada (%) · simulação opcional</label><input id="neg-target" type="number" min="0" max="100" step="0.1" placeholder="Ex.: 20">'+
-   '<div id="neg-result" class="note" role="status"></div>';
+   '<p class="londrina-decision-caption">'+(operational?'Salvar registra o custo negociado; não realiza pagamento automático.':'Rascunho gerencial: não autoriza pagamentos nem contabilização.')+' Receita e margem diretas são preliminares, sem ICMS, demais tributos ou despesas administrativas.</p></div>';
   modal('Negociação de frete · Londrina','Plano '+route.plan_number+' · '+brDate(route.route_date||route.loading_date||route.loading_on),html,async()=>{
    if(coreContext!==ctx||!financeOwner)throw Error('Sessão alterada');
    const f=readMoney('neg-freight'),a=readMoney('neg-extra');
@@ -701,11 +778,8 @@ function sacRouteMatchesInvoice(route,invoice){
    const c=selectedCity(),t=c?.toll==null?null:Number(c.toll);
    $('neg-toll').textContent=t===null?(c?'Pedágio ainda não cadastrado — custo total e margem pendentes.':'Selecione o município de referência do pedágio.'):'Pedágio cadastrado: '+fmt(t);
    $('neg-register').classList.toggle('hidden',!c||t!==null||coreContext?.role!=='ADMIN');
-   const f=readMoney('neg-freight'),a=readMoney('neg-extra'),target=readMoney('neg-target'),revenue=data.revenue==null?null:Number(data.revenue);
-   const lines=[];
-   if(f!==null&&a!==null&&t!==null){const cost=f+a+t;lines.push('Custo direto: '+fmt(cost));if(revenue!==null&&revenue>0){lines.push('Contribuição direta estimada: '+fmt(revenue-cost)+' ('+((revenue-cost)/revenue*100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%)');}}
-   if(target!==null&&a!==null&&t!==null&&revenue!==null&&revenue>0){const ceiling=revenue*(1-target/100)-a-t;lines.push(ceiling>=0?'Frete agregado máximo para esta meta: '+fmt(ceiling):'Meta inviável com os adicionais e pedágio informados.');}
-   $('neg-result').textContent=lines.join(' · ')||'Informe os custos para simular a contribuição direta.';
+   const f=readMoney('neg-freight'),a=readMoney('neg-extra'),target=readMoney('neg-target');
+   $('neg-result').innerHTML=renderLondrinaDecisionMetrics(londrinaDecisionMetrics(review.revenue,f,a,t,target));
   }
   for(const id of ['neg-freight','neg-extra','neg-target','neg-city'])$(id).addEventListener('input',redraw);
   $('neg-toll-save').onclick=async()=>{
