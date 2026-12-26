@@ -1,0 +1,83 @@
+/* Operação 3C — shared visual system, v7.0.
+   Presentation only: keep the existing status, branch and access semantics. */
+:root {
+  --v7-ink:#122d49; --v7-muted:#526b82; --v7-navy:#09294b;
+  --v7-accent:#ffc658; --v7-bg:#f2f5f8; --v7-surface:#fff;
+  --v7-line:#dce5ed; --v7-radius:12px; --v7-control:8px;
+  --v7-space:12px; --v7-font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --v7-bottom:64px;
+}
+body.innova-v7 {font-family:var(--v7-font);background:var(--v7-bg);color:var(--v7-ink);}
+body.innova-v7 :is(button,input,select,textarea) {font-family:inherit;}
+body.innova-v7 :is(button,input,select,textarea,a,summary):focus-visible {outline:3px solid #1974b6;outline-offset:3px;}
+body.innova-v7 :is(h1,h2,h3) {letter-spacing:-.025em;}
+body.innova-v7 :is(.muted,small) {color:var(--v7-muted);}
+body.innova-v7 :is(.data-panel,.stat,.management-kpi,.management-branch-card,.ops-kpi,.pr-card) {border-radius:var(--v7-radius)!important;box-shadow:none!important;}
+body.innova-v7 .data-panel {border:1px solid var(--v7-line)!important;background:var(--v7-surface)!important;}
+body.innova-v7 .data-panel>.head {padding-bottom:14px;border-bottom:1px solid var(--v7-line);margin-bottom:14px;gap:12px;}
+body.innova-v7 .data-panel>.head h1 {font-size:clamp(19px,1.6vw,24px)!important;color:var(--v7-ink);font-weight:720!important;line-height:1.25;}
+body.innova-v7 .data-panel>.head p {color:var(--v7-muted);line-height:1.5;}
+body.innova-v7 .innova-top-kpis>.stat {border:1px solid var(--v7-line);background:var(--v7-surface);font-variant-numeric:tabular-nums;}
+body.innova-v7 .stat strong {color:var(--v7-ink);letter-spacing:-.035em;font-variant-numeric:tabular-nums;}
+body.innova-v7 .top {background:var(--v7-navy);box-shadow:none;border-bottom:1px solid #ffffff24;}
+body.innova-v7 .sidebar {background:#09233f;box-shadow:none;}
+body.innova-v7 .sidebar-nav button.active {background:#173c60!important;color:#fff!important;border-inline-start:3px solid var(--v7-accent);}
+body.innova-v7 .top-operation-title {font-weight:700;}
+body.innova-v7 .top-operation-mark {display:none;}
+body.innova-v7 .data-panel :is(.filters,.management-filters,.cp-filters) {border-radius:var(--v7-control);box-shadow:none;}
+body.innova-v7 .data-panel :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {border-radius:var(--v7-control);}
+body.innova-v7 .data-panel :is(table, .management-kpi,.billing-stats,.pay-kpis,.pay-overview-kpis) {font-variant-numeric:tabular-nums;}
+body.innova-v7 .data-panel table th {background:#edf2f6;color:#3c5872;}
+body.innova-v7 .data-panel :is(.scroll,#route-table,#sac-table,#occ-list,#billing-table,#pay-queue-table) {max-width:100%;min-width:0;}
+body.innova-v7 :is(#panel-routes,#panel-sac,#panel-occurrences,#panel-protocols,#panel-operational-summary) .head {align-items:flex-start;}
+body.innova-v7 :is(#panel-management,#panel-billing,#panel-accounts-payable) .head {align-items:flex-start;}
+body.innova-v7 :is(.management-trend,.pay-overview-kpis>div,.pay-kpis>div,.billing-stats>div,.pr-cards>div) {border-radius:var(--v7-radius);box-shadow:none;}
+body.innova-v7 #main {min-width:0;}
+.v7-bottom-nav {display:none;}
+@media(max-width:740px) {
+  body.innova-v7 .data-panel {padding:12px!important;margin-bottom:12px;}
+  body.innova-v7 .data-panel>.head {padding-bottom:10px;margin-bottom:10px;}
+  body.innova-v7 .data-panel>.head h1 {font-size:19px!important;}
+  body.innova-v7 .shell {padding-bottom:calc(var(--v7-bottom) + env(safe-area-inset-bottom,0px) + 20px)!important;}
+  body.innova-v7:not(.mobile-nav-open):has(#main:not(.hidden)) .v7-bottom-nav:not([hidden]) {
+    display:flex;position:fixed;inset:auto 0 0;z-index:115;align-items:stretch;gap:2px;
+    min-height:var(--v7-bottom);padding:5px 5px calc(5px + env(safe-area-inset-bottom,0px));
+    background:#fff;border-top:1px solid var(--v7-line);
+  }
+  .v7-bottom-nav button {flex:1;min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent;color:#526b82;border:0;padding:5px 1px;font-size:10px;font-weight:650;border-radius:8px;line-height:1.1;white-space:nowrap;box-shadow:none;}
+  .v7-bottom-nav button[aria-current=page] {color:var(--v7-navy);background:#e8f0f8;}
+  .v7-bottom-nav button svg {width:21px;height:21px;}
+  body.innova-v7:has(.modalbg:not(.hidden),.billing-toll-modal:not(.hidden):not(.cp-standalone),.pr-modal:not(.hidden)) .v7-bottom-nav {display:none!important;}
+  body.innova-v7 .v7-bottom-nav button[hidden] {display:none!important;}
+}
+@media(prefers-reduced-motion:reduce) {
+  body.innova-v7 :is(button,.sidebar) {transition:none!important;}
+}
+/* People — separate page, same tokens; do not modify ledger or permission code. */
+body.v7-people {font:14px var(--v7-font);padding:20px clamp(12px,3vw,36px);max-width:1550px;margin:auto;}
+.v7-people header {display:flex;gap:10px;padding:16px;background:var(--v7-navy);color:#fff;border-radius:var(--v7-radius);margin-bottom:16px;}
+.v7-people header :is(h1,small) {color:#fff;}
+.v7-people header a {color:#fff!important;text-decoration:underline!important;}
+.v7-people header :is(select,input) {color:var(--v7-ink);}
+.v7-people header aside {background:#ffffff15;color:#fff;border-radius:var(--v7-control);}
+.v7-people :is(main,article,dialog) {border:1px solid var(--v7-line);border-radius:var(--v7-radius);box-shadow:none;}
+.v7-people :is(button,input,select) {min-height:40px;border-radius:var(--v7-control);}
+.v7-people button.on {background:var(--v7-navy);color:white;}
+.v7-people :is(article strong,table) {font-variant-numeric:tabular-nums;}
+.v7-people #grid {max-width:100%;min-width:0;}
+.v7-people nav {gap:8px;}
+@media(max-width:740px) {
+  body.v7-people {padding:10px;}
+  .v7-people header {padding:12px;gap:8px;}
+  .v7-people header h1 {font-size:19px;}
+  .v7-people header aside {padding:9px;}
+  .v7-people header b {flex:1;min-width:0;margin-right:0;}
+  .v7-people header a {flex-basis:100%;padding:8px 0;}
+  .v7-people header select {flex:1 1 40%;min-width:0;}
+  .v7-people header input[type=date] {flex:1 1 35%;min-width:0;width:auto;font-size:16px;}
+  .v7-people nav button {flex:1 1 auto;min-height:44px;}
+  .v7-people nav :is(input,select) {font-size:16px;min-width:0!important;min-height:44px;}
+  .v7-people #grid tr {border-radius:8px;}
+  .v7-people #grid :is(td,th) {font-size:12px;}
+  .v7-people dialog {max-width:calc(100vw - 20px);max-height:90dvh;overflow:auto;padding:14px;}
+}
