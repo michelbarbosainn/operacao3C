@@ -46,5 +46,5 @@ assert.match(s,/managementPeriodExplicit=true;managementSelectedPeriod=btn\.data
 assert.match(css,/grid-template-columns:132px 132px minmax\(175px,1\.6fr\)/);
 assert.match(css,/#panel-management #management-extra-filters \[data-management-field="driver"\]/);
 assert.match(css,/#panel-management \.management-date-filter\{max-width:132px\}/);
-assert.match(html,/app\.js\?v=5\.2\.9\.8/);
+assert.match(html,/app\.js\?v=5\.2\.9\.9/);
 console.log('Executive dashboard OK: shortcuts including leap years, single selection, no pending revenue in trend, signed scale, zero/unknown distinction and latest seven dates.');

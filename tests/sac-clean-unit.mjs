@@ -27,5 +27,5 @@ const all={...base,count:1,routeDate:'',invoice:'',carryoverCount:0};
 assert.equal(evaluate(all,'','','','','','','',all.branch).text,'1 rota · Todas as datas');
 assert.match(app,/carryoverCount:filtered\.filter\(r=>r\.sac_carryover===true\)\.length/);
 assert.match(app,/sacRouteMatchesInvoice\(r,invoice\)/);
-assert.match(html,/app\.js\?v=5\.2\.9\.8/);
+assert.match(html,/app\.js\?v=5\.2\.9\.9/);
 console.log('SAC clean unit OK: visible NF, compact dates, current applied query, carryover and unchanged route lookup.');
