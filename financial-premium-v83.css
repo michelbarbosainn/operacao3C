@@ -1,0 +1,22 @@
+#management-period-comparison{margin:12px 0;border:1px solid var(--v8-line);border-radius:14px;padding:12px;background:#fff;min-width:0}
+#management-period-comparison h2{font-size:17px;margin:0 0 6px;color:var(--v8-ink)}
+#management-period-comparison .fin83-note{font-size:12px;color:var(--v8-muted);margin:7px 0;overflow-wrap:anywhere;line-height:1.4}
+#management-period-comparison .fin83-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#management-period-comparison .fin83-period{background:#f1f5f9;padding:10px;border-radius:10px;min-width:0;display:grid;gap:4px}
+#management-period-comparison .fin83-period small{color:var(--v8-muted);font-size:11px}
+#management-period-comparison .fin83-period strong{color:var(--v8-ink);font-size:13px;overflow-wrap:anywhere}
+#management-period-comparison .fin83-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#management-period-comparison .fin83-metric{border:1px solid var(--v8-line);border-radius:12px;padding:10px;min-width:0;display:grid;gap:6px}
+#management-period-comparison .fin83-metric h3{font-size:13px;margin:0}
+#management-period-comparison .fin83-metric strong{font-size:19px;line-height:1.15;color:var(--v8-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#management-period-comparison .fin83-metric small{color:var(--v8-muted);overflow-wrap:anywhere}
+#management-period-comparison .fin83-delta{color:var(--v8-muted);font-size:11px;font-weight:600}
+#management-period-comparison .fin83-delta[data-tone=positive]{color:var(--v8-positive)}
+#management-period-comparison .fin83-delta[data-tone=negative]{color:var(--v8-danger)}
+#management-period-comparison .fin83-bars{display:grid;gap:3px;margin-top:2px}
+#management-period-comparison .fin83-bar{height:6px;background:#edf2f5;border-radius:8px;position:relative;overflow:hidden}
+#management-period-comparison .fin83-bar i{position:absolute;top:0;height:100%;border-radius:6px;background:#285e92}
+#management-period-comparison .fin83-bar[data-series=previous] i{background:#879eb5}
+#management-period-comparison .fin83-bar i[data-negative=true]{background:#ae4b46}
+@media(max-width:740px){#management-period-comparison{padding:10px}#management-period-comparison .fin83-metric{padding:8px}#management-period-comparison .fin83-metric strong{font-size:16px}}
+@media(max-width:360px){#management-period-comparison .fin83-grid{grid-template-columns:1fr}}

@@ -1,3 +1,4 @@
+import {previousPeriod,financialComparison} from './lib/financial-premium-v83.mjs?v=8.3.0';
 import {notificationEntries,syncNotification} from './lib/notifications-v82.mjs?v=8.2.0';
 import {homePeriod,homeMetrics,homeGreeting} from './lib/home-v81.mjs?v=8.1.0';
 import {financialEvidence} from './lib/financial-intelligence-v76.mjs?v=7.6.0';
@@ -3387,6 +3388,41 @@ function renderFinancialIntelligence(rows,complete){
  search.oninput=()=>{limit=25;redraw();};more.onclick=()=>{limit+=25;redraw();};redraw();
 }
 
+// V8.3 — compare equal calendar-day periods using the existing complete-finance scope.
+function renderManagementComparison(rows,data,filters){
+ const host=$('management-period-comparison');if(!host||!financeOwner)return;
+ host.replaceChildren();
+ const node=(tag,cls,value)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(value!=null)el.textContent=value;return el;};
+ host.append(node('h2','','Evolução financeira'));
+ const prior=previousPeriod(filters.from,filters.to);
+ if(!prior){host.append(node('p','fin83-note','Selecione datas inicial e final para comparar com um período anterior de mesma duração.'));return;}
+ const previousRows=data.filter(r=>(!filters.branch||(r.branch||'SUMARE')===filters.branch)&&r.date>=prior.start&&r.date<=prior.end&&(!filters.driver||r.driver===filters.driver)&&(!filters.profile||r.profile===filters.profile)&&(!filters.city||r.city===filters.city));
+ const summary=items=>{const scope=managementScope(items);return {total:items.length,complete:scope.complete.length,net:scope.net,margin:scope.margin,cost:managementKnown(scope.complete,'total'),marginPct:scope.net>0&&scope.margin!=null?100*scope.margin/scope.net:null};};
+ const current=summary(rows),previous=summary(previousRows);
+ const periods=node('div','fin83-periods');
+ for(const [label,start,end,group] of [['Atual',filters.from,filters.to,current],['Anterior',prior.start,prior.end,previous]]){
+  const period=node('div','fin83-period');period.append(node('small','',label),node('strong','',brDate(start)+' – '+brDate(end)),node('small','',topNum(group.complete)+' de '+topNum(group.total)+' com cálculo completo'));periods.append(period);
+ }
+ host.append(periods);
+ const defs={net:'Receita após ICMS',margin:'Margem estimada',cost:'Frete, pedágios e adicionais',marginPct:'Margem / receita líquida'};
+ const fmt=(key,value)=>value==null?'—':key==='marginPct'?managementPct(value):managementMoney(value);
+ const grid=node('div','fin83-grid');
+ for(const m of financialComparison(current,previous)){
+  const card=node('article','fin83-metric');
+  card.append(node('h3','',defs[m.key]),node('strong','',fmt(m.key,m.current)),node('small','','Anterior: '+fmt(m.key,m.previous)));
+  let text='Variação indisponível';if(m.delta!=null)text=(m.delta>0?'+':'')+(m.key==='marginPct'?m.delta.toLocaleString('pt-BR',{maximumFractionDigits:1})+' p.p.':managementMoney(m.delta))+(m.relative==null?'':' · '+(m.relative>0?'+':'')+managementPct(m.relative));
+  const delta=node('span','fin83-delta',text);delta.dataset.tone=m.delta===null||m.delta===0||m.key==='cost'||m.key==='net'?'neutral':m.delta>0?'positive':'negative';card.append(delta);
+  const bars=node('div','fin83-bars');bars.setAttribute('aria-hidden','true');
+  for(const [series,value] of [['current',m.current],['previous',m.previous]]){
+   const bar=node('div','fin83-bar');bar.dataset.series=series;
+   if(value!=null){const fill=node('i');fill.dataset.negative=String(value<0);const width=50*Math.abs(value)/m.scale;fill.style.width=width+'%';fill.style.left=(value<0?50-width:50)+'%';bar.append(fill);}
+   bars.append(bar);
+  }
+  card.append(bars);grid.append(card);
+ }
+ host.append(grid,node('p','fin83-note','Barras: azul = atual, cinza = anterior, vermelho = valor negativo. Comparação de valores estimados somente com cálculo completo; não representa caixa realizado. Custos conhecidos sem receita completa e contribuição direta preliminar de Londrina permanecem nas seções próprias. As coberturas podem diferir entre períodos.'));
+}
+
 function renderManagement(){
  requireFinanceOwner();
  const data=managementBillingCache||[];
@@ -3402,6 +3438,7 @@ function renderManagement(){
  const scope=managementScope(rows),{complete,revenue,cost,margin,net}=scope;
  const incomplete=rows.length-complete.length;
  renderFinancialIntelligence(rows,complete);
+ renderManagementComparison(rows,data,{from,to,driver,profile,city,branch});
  const neg=complete.filter(r=>r.margin<0);
  const kpis=[rows.length,managementMoney(revenue),managementMoney(net),managementMoney(cost),managementMoney(margin),neg.length];
  topKpiUpdate('management',kpis);

@@ -240,6 +240,33 @@ try {
   assert.ok(await page.locator('#panel-notifications').evaluate(p=>{const rect=p.getBoundingClientRect();return [...p.querySelectorAll('.notify-item,.notify-filters select')].every(el=>el.getBoundingClientRect().right<=rect.right+1);}), 'Notifications bounds '+width);
  }
 
+ // V8.3 uses the same existing finance aggregates, with fixtures only.
+ await page.addStyleTag({content:readFileSync(new URL('../financial-premium-v83.css',import.meta.url),'utf8')});
+ await page.evaluate(()=>{for(const p of document.querySelectorAll('.data-panel'))p.classList.toggle('hidden',p.id!=='panel-management');});
+ const compareSource=source.slice(source.indexOf('// V8.3 — compare'),source.indexOf('function renderManagement(){'));
+ const comparePure=readFileSync(new URL('../lib/financial-premium-v83.mjs',import.meta.url),'utf8').replaceAll('export function','function');
+ await page.addScriptTag({content:`(()=>{
+  const $=id=>document.getElementById(id);let financeOwner=true;
+  ${comparePure}
+  const managementKnown=(rows,key)=>rows.length?rows.reduce((n,r)=>n+Number(r[key]),0):null;
+  const managementScope=rows=>{const complete=rows.filter(r=>[r.revenue,r.icms,r.total,r.margin].every(v=>v!=null));const revenue=managementKnown(complete,'revenue'),icms=managementKnown(complete,'icms');return {complete,net:revenue==null?null:revenue-icms,margin:managementKnown(complete,'margin')};};
+  const managementMoney=v=>String(v),managementPct=v=>String(v)+'%',brDate=v=>v,topNum=n=>String(n);
+  ${compareSource}
+  const row={branch:'SUMARE',driver:'Exemplo',profile:'VAN',city:'Cidade',revenue:1000,icms:100,total:500,margin:200};
+  const current={...row,date:'2026-12-26'},prior={...row,date:'2026-12-25',revenue:750,icms:50,margin:100};
+  const wrong={...row,date:'2026-12-25',branch:'LONDRINA',revenue:99999};
+  const filters={from:'2026-12-26',to:'2026-12-26',branch:'SUMARE',driver:'Exemplo',profile:'VAN',city:'Cidade'};
+  window.fin83Fixture={render:()=>renderManagementComparison([current],[current,prior,wrong],filters),deny:()=>{financeOwner=false;$('management-period-comparison').replaceChildren();renderManagementComparison([current],[current,prior,wrong],filters);}};
+ })();`});
+ await page.evaluate(()=>fin83Fixture.render());
+ assert.equal(await page.locator('.fin83-metric').count(),4);
+ assert.match(await page.locator('.fin83-metric').first().textContent(),/Anterior: 700/);
+ for(const width of [320,390,440,740,1024,1440]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.locator('#management-period-comparison').evaluate(p=>{const rect=p.getBoundingClientRect();return [...p.querySelectorAll('.fin83-period,.fin83-metric')].every(el=>el.getBoundingClientRect().right<=rect.right+1);}), 'Finance comparison bounds '+width);
+ }
+ await page.evaluate(()=>fin83Fixture.deny());
+ assert.equal(await page.locator('.fin83-metric').count(),0);
  assert.deepEqual(errors,[]);
  if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,fullPage:true});
  console.log('Multifilial design regression OK: branch selection, permissions, reload lock, color labels, filter access and 8 viewport widths (320–1440px).');
