@@ -117,6 +117,30 @@ try {
  assert.equal(await page.locator('#route-driver').isVisible(),true);
  assert.ok(await page.locator('#route-driver').evaluate((e)=>e.getBoundingClientRect().width>document.querySelector('#route-request-date').getBoundingClientRect().width),'driver wider than requested date');
  assert.equal(await page.locator('#route-status-menu').isVisible(),true);
+ // SAC mobile always keeps the route and NF searches accessible.
+ await page.evaluate(()=>{
+  for(const p of document.querySelectorAll('.data-panel'))p.classList.toggle('hidden',p.id!=='panel-sac');
+  const toggle=document.createElement('button');toggle.className='secondary sac-filter-toggle';toggle.textContent='Filtros';
+  document.querySelector('#panel-sac>.head>.row').append(toggle);
+ });
+ for(const width of [320,375,390,414,440,740]){
+  await page.setViewportSize({width,height:844});
+  for(const id of ['sac-search','sac-invoice','sac-date','sac-filter'])assert.equal(await page.locator('#'+id).isVisible(),true,id+' @ '+width);
+  assert.equal(await page.locator('#sac-driver').isVisible(),false);
+  const measure=await page.evaluate(()=>{
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const title=rect('#panel-sac>.head h1'),actions=rect('#panel-sac>.head>.row'),head=rect('#panel-sac>.head'),search=rect('#sac-search'),date=rect('#sac-date'),invoice=rect('#sac-invoice'),apply=rect('#sac-filter');
+   return {gap:actions.top-title.bottom,height:head.height,dateWidth:date.width,searchWidth:search.width,dateRight:date.right,invoiceRight:invoice.right,applyRight:apply.right,invoiceTop:invoice.top,applyTop:apply.top};
+  });
+  assert.ok(measure.gap>=0&&measure.gap<=14&&measure.height<=105,'SAC toolbar compact @ '+width);
+  assert.ok(measure.dateWidth>=110&&measure.dateWidth<=134&&measure.searchWidth>measure.dateWidth,'SAC proportional filters @ '+width);
+  assert.ok(measure.dateRight<=width&&measure.invoiceRight<=width&&measure.applyRight<=width,'SAC no overflow @ '+width);
+  assert.ok(Math.abs(measure.invoiceTop-measure.applyTop)<4,'SAC NF and apply alignment @ '+width);
+ }
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('#panel-sac .route-compact-filters').evaluate(e=>e.classList.add('sac-filters-expanded'));
+ for(const id of ['sac-driver','sac-request-date','sac-profile','sac-status-menu','sac-invoice'])assert.equal(await page.locator('#'+id).isVisible(),true);
+ assert.ok(await page.locator('#sac-driver').evaluate(e=>e.getBoundingClientRect().width>document.querySelector('#sac-request-date').getBoundingClientRect().width));
  assert.deepEqual(errors,[]);
  if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,fullPage:true});
  console.log('Multifilial design regression OK: branch selection, permissions, reload lock, color labels, filter access and 8 viewport widths (320–1440px).');
