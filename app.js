@@ -2697,6 +2697,57 @@ function managementBranchComparison(rows){
  });
 }
 function managementTone(value){return value==null?'neutral':value<0?'negative':value>0?'positive':'neutral';}
+// Period shortcuts change only the presentation filter, not financial calculations.
+function managementPeriodBounds(key,now){
+ if(key==='today')return [now,now];
+ if(key==='month')return [now.slice(0,7)+'-01',now];
+ if(key==='all')return ['',''];
+ if(key==='previous'){
+  const [year,month]=now.split('-').map(Number);
+  const last=new Date(Date.UTC(year,month-1,0)).toISOString().slice(0,10);
+  return [last.slice(0,7)+'-01',last];
+ }
+ return null;
+}
+let managementPeriodExplicit=false,managementSelectedPeriod=null;
+function syncManagementPeriod(){
+ const from=$('management-from').value,to=$('management-to').value,now=today();
+ const buttons=[...document.querySelectorAll('#management-filters [data-period]')];
+ const matches=buttons.filter(btn=>{const bounds=managementPeriodBounds(btn.dataset.period,now);return !!bounds&&from===bounds[0]&&to===bounds[1];}).map(btn=>btn.dataset.period);
+ managementSelectedPeriod=matches.includes(managementSelectedPeriod)?managementSelectedPeriod:matches.includes('month')?'month':matches[0]||null;
+ for(const btn of buttons)btn.setAttribute('aria-pressed',String(btn.dataset.period===managementSelectedPeriod));
+ for(const id of ['management-from','management-to']){
+  const input=$(id),display=input.parentElement.querySelector('.management-date-display');
+  if(display)display.textContent=input.value?input.value.split('-').reverse().join('/'):'DD/MM/AAAA';
+ }
+}
+// Seven most recent dated groups in the filtered period, independent of table ordering.
+// All missing margins remain unavailable; no pending revenue is treated as zero.
+function managementMarginTrend(rows){
+ const groups=new Map();
+ for(const r of rows){
+  const date=String(r.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+  if(!groups.has(date))groups.set(date,[]);groups.get(date).push(r);
+ }
+ return [...groups.keys()].sort().slice(-7).map(date=>{
+  const items=groups.get(date),complete=managementComplete(items);
+  const margin=managementKnown(complete,'margin');
+  return {date,margin:margin!=null&&Number.isFinite(margin)?margin:null,pending:items.length-complete.length};
+ });
+}
+function managementMarginTrendHtml(rows){
+ const days=managementMarginTrend(rows);
+ const max=Math.max(0,...days.map(d=>d.margin==null?0:Math.abs(d.margin)));
+ if(!days.length)return '';
+ const dated=days.map(d=>{
+  const label=d.date.split('-').reverse().join('/');
+  const known=d.margin!=null,negative=known&&d.margin<0,tone=managementTone(d.margin);
+  const width=known&&max?50*Math.abs(d.margin)/max:0;
+  const left=negative?50-width:50;
+  return `<li class="management-trend-row" data-tone="${tone}"><div class="management-trend-date"><time datetime="${esc(d.date)}">${esc(label)}</time>${d.pending?`<small>${d.pending.toLocaleString('pt-BR')} pend.</small>`:''}</div><div class="management-trend-track" aria-hidden="true">${known?`<i class="management-trend-bar" style="left:${left.toFixed(3)}%;width:${width.toFixed(3)}%"></i>`:''}</div><strong>${esc(managementMoney(d.margin))}</strong></li>`;
+ }).join('');
+ return `<section class="management-trend" aria-labelledby="management-trend-title"><div class="management-trend-head"><h2 id="management-trend-title">Evolução da margem estimada</h2><span>${days.length} ${days.length===1?'data mais recente':'datas mais recentes'} do filtro</span></div><div class="management-trend-legend"><span>Negativa</span><span>0</span><span>Positiva</span></div><ul class="management-trend-list">${dated}</ul><p class="management-method-note">Margem em R$ das rotas com cálculo completo. Pend. = rotas pendentes; — = sem margem disponível.</p></section>`;
+}
 function renderManagementSummary(rows,branch,scope,neg){
  const {complete,revenue,net,cost,margin,preview}=scope;
  const incomplete=rows.length-complete.length,pct=net&&margin!=null?margin/net*100:null;
@@ -2721,7 +2772,7 @@ function renderManagementSummary(rows,branch,scope,neg){
   const coverage=g.count?`<div class="management-coverage"><div class="management-coverage-track" role="meter" aria-label="Rotas com cálculo completo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${g.coverage.toFixed(1)}" aria-valuetext="${g.complete} de ${g.count} rotas"><i style="width:${g.coverage.toFixed(1)}%"></i></div><span>${count(g.complete)} de ${count(g.count)} com cálculo completo${g.pending?' · '+count(g.pending)+' pendente(s)':''}</span></div>`:'<p class="management-branch-empty">Nenhuma rota no filtro.</p>';
   return `<article class="management-branch-card" data-branch="${esc(g.code)}"><div class="management-branch-head"><h3>${esc(label)}</h3><span>${count(g.count)} rota(s)</span></div>${coverage}<div class="management-branch-grid">${metric('Receita bruta (cálculo completo)',managementMoney(g.revenue))}${metric('Frete, pedágios e adicionais conhecidos',managementMoney(g.cost))}${metric('Margem estimada',managementMoney(g.margin),managementTone(g.margin))}${metric('Margem / receita líquida',percent(g.pct),managementTone(g.pct))}</div>${g.code==='LONDRINA'&&g.count?`<div class="management-branch-preview"><span>Receita em prévia · não contabilizada</span><strong>${esc(managementMoney(g.preview))}</strong></div>`:''}</article>`;
  }).join(''):'';
- $('management-cards').innerHTML=`<section aria-label="Resumo financeiro"><div class="management-summary-heading"><h2>Resumo financeiro</h2><span>${esc(branch?coreBranchName(branch):'Todas as filiais')}</span></div><div class="management-kpi-grid management-kpi-primary">${primary}</div><div class="management-kpi-grid management-kpi-secondary">${secondary}</div>${hasLondrina&&branch?`<div class="management-preview-note"><div><strong>Receita em prévia · Londrina</strong><span>Referência provisória, não contabilizada.</span></div><b>${esc(managementMoney(preview))}</b></div>`:''}<p class="management-method-note">Receita líquida e margem consideram somente cálculos completos. Custos conhecidos incluem rotas com receita pendente. — indica valor indisponível.</p></section>${comparison?`<section class="management-branch-comparison" aria-label="Comparativo por filial"><h2>Comparativo por filial</h2><div class="management-branch-cards">${comparison}</div></section>`:''}`;
+ $('management-cards').innerHTML=`<section aria-label="Resumo financeiro"><div class="management-summary-heading"><h2>Resumo financeiro</h2><span>${esc(branch?coreBranchName(branch):'Todas as filiais')}</span></div><div class="management-kpi-grid management-kpi-primary">${primary}</div><div class="management-kpi-grid management-kpi-secondary">${secondary}</div>${hasLondrina&&branch?`<div class="management-preview-note"><div><strong>Receita em prévia · Londrina</strong><span>Referência provisória, não contabilizada.</span></div><b>${esc(managementMoney(preview))}</b></div>`:''}<p class="management-method-note">Receita líquida e margem consideram somente cálculos completos. Custos conhecidos incluem rotas com receita pendente. — indica valor indisponível.</p></section>${comparison?`<section class="management-branch-comparison" aria-label="Comparativo por filial"><h2>Comparativo por filial</h2><div class="management-branch-cards">${comparison}</div></section>`:''}${managementMarginTrendHtml(rows)}`;
 }
 function syncManagementFilters(){
  syncBranchButtons('management');
@@ -2745,7 +2796,7 @@ async function loadManagement(){
   const el=$(id),old=el.value;el.replaceChildren(new Option('Todos', ''));
   for(const v of items)el.add(new Option(v,v));el.value=items.includes(old)?old:'';
  }
- if(!$('management-from').value&&!$('management-to').value){
+ if(!managementPeriodExplicit&&!$('management-from').value&&!$('management-to').value){
   const now=today();$('management-from').value=now.slice(0,7)+'-01';$('management-to').value=now;
  }
  renderManagement();
@@ -2845,6 +2896,7 @@ function renderManagement(){
  requireFinanceOwner();
  const data=managementBillingCache||[];
  syncManagementFilters();
+ syncManagementPeriod();
  const from=$('management-from').value,to=$('management-to').value;
  if(from&&to&&from>to){$('management-info').textContent='A data inicial não pode ser posterior à data final. Os indicadores abaixo mantêm a última consulta válida.';$('management-info').classList.add('management-info-error');return;}
  $('management-info').classList.remove('management-info-error');
@@ -2944,9 +2996,19 @@ async function loadManagementIBGE(){
 for(const id of ['management-rank-metric','management-min-routes'])$(id).addEventListener('change',renderManagement);
 renderBranchButtons('management');
 $('management-filter-toggle').onclick=()=>{$('management-filters').classList.toggle('management-filters-expanded');syncManagementFilters();};
-for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).addEventListener('change',renderManagement);
+for(const id of ['management-from','management-to']){
+ const input=$(id),wrap=document.createElement('div'),display=document.createElement('span');
+ wrap.className='management-date-wrap';display.className='management-date-display';display.setAttribute('aria-hidden','true');
+ input.before(wrap);wrap.append(input,display);display.textContent='DD/MM/AAAA';
+ input.addEventListener('input',()=>{managementPeriodExplicit=true;syncManagementPeriod();});
+}
+for(const btn of document.querySelectorAll('#management-filters [data-period]'))btn.onclick=()=>{
+ const bounds=managementPeriodBounds(btn.dataset.period,today());if(!bounds)return;
+ managementPeriodExplicit=true;managementSelectedPeriod=btn.dataset.period;[$('management-from').value,$('management-to').value]=bounds;renderManagement();
+};
+for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).addEventListener('change',()=>{if(id==='management-from'||id==='management-to')managementPeriodExplicit=true;renderManagement();});
 $('management-refresh').onclick=()=>loadManagement().catch(e=>message(e.message,true));
-$('management-clear').onclick=()=>{for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).value='';renderManagement();};
+$('management-clear').onclick=()=>{managementPeriodExplicit=true;for(const id of ['management-branch','management-from','management-to','management-driver','management-profile','management-city'])$(id).value='';renderManagement();};
 $('billing-branch').onchange=()=>{billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
 $('billing-filter').onclick=()=>{billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
 $('billing-clear').onclick=()=>{for(const id of ['billing-driver','billing-year','billing-month','billing-fortnight','billing-profile','billing-margin','billing-payment-status','billing-date-from','billing-date-to']){if($(id))$(id).value='';};billingPage=0;loadBilling(true).catch(e=>message(e.message,true));};
