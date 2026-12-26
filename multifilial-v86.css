@@ -1,0 +1,15 @@
+#panel-home .branch-v86-grid,#panel-control-tower .branch-v86-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.branch-v86-card{border:1px solid var(--v8-line);border-inline-start:3px solid #295c89;border-radius:12px;padding:10px;min-width:0;background:white;display:grid;gap:5px}
+.branch-v86-card[data-branch=SUMARE]{border-inline-start-color:#9cae24}
+.branch-v86-card[data-branch=LONDRINA]{border-inline-start-color:#168dc3}
+.branch-v86-card h3{font-size:14px;margin:0;overflow-wrap:anywhere}
+.branch-v86-card strong{font-size:21px;font-variant-numeric:tabular-nums;line-height:1.15;color:var(--v8-ink)}
+.branch-v86-card small{font-size:11px;color:var(--v8-muted);overflow-wrap:anywhere}
+.branch-v86-card .branch-v86-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+.branch-v86-card .branch-v86-metrics span{font-size:11px;color:var(--v8-muted);min-width:0;overflow-wrap:anywhere}
+.branch-v86-card .branch-v86-metrics b{display:block;font-size:15px;color:var(--v8-ink);font-variant-numeric:tabular-nums}
+.branch-v86-card .branch-v86-track{height:6px;background:#e8edf2;overflow:hidden;border-radius:8px}
+.branch-v86-card .branch-v86-track i{display:block;height:100%;background:#227965;border-radius:8px}
+.branch-v86-card button{justify-self:start;min-height:44px}
+.branch-v86-note{font-size:11px;color:var(--v8-muted);margin:5px 0}
+@media(max-width:360px){#panel-home .branch-v86-grid,#panel-control-tower .branch-v86-grid{grid-template-columns:1fr}}
