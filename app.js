@@ -79,6 +79,7 @@ const topKpiTemplates={
 function topKpiRender(t){
  if(t!==tab)return;
  const top=$('innova-top-kpis'), billing=$('billing-stats'), home=$('billing-stats-home');
+ top?.classList.toggle('hidden',t==='control-tower');
  if(t==='billing'){
   if(top&&billing){top.classList.add('billing-summary-top');top.replaceChildren(billing);}
   return;
