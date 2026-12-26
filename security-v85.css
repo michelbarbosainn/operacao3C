@@ -1,0 +1,7 @@
+#panel-home .home-security{border:1px solid var(--v8-line);border-radius:12px;padding:9px 11px;margin:10px 0}
+#panel-home .home-security summary{cursor:pointer;min-height:44px;font-size:13px;font-weight:650;color:var(--v8-navy);display:flex;justify-content:space-between;align-items:center}
+#panel-home .home-security summary::after{content:'⌄';font-size:18px}
+#panel-home .home-security[open] summary::after{content:'⌃'}
+#panel-home .security-v85-details{display:grid;gap:8px;padding:5px 0;font-size:12px;color:var(--v8-muted);overflow-wrap:anywhere}
+#panel-home .security-v85-details strong{color:var(--v8-ink)}
+#panel-home #security-verify{min-height:44px;justify-self:start}
