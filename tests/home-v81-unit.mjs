@@ -12,7 +12,7 @@ assert.equal(homeGreeting('michel.barbosa@innovasl.com.br',15),'Boa tarde, Miche
 assert.equal(homeGreeting('',20),'Boa noite.');
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const app=read('app.js'),html=read('index.html'),css=read('home-v81.css');
-const code=app.slice(app.indexOf('// V8.1 — read-only'),app.indexOf('// V7.3 — separate'));
+const code=app.slice(app.indexOf('// V8.1 — read-only'),app.indexOf('// V8.2 — scoped'));
 assert.match(code,/towerScope\(rows,context,filters\)/);
 assert.match(code,/v13FetchAll\('',context.can_select_branch/);
 assert.match(code,/generation===homeGeneration&&context===coreContext&&tab==='home'/);
