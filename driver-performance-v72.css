@@ -1,0 +1,59 @@
+/* V7.2 Driver Performance — mobile ranking / desktop table unchanged. */
+#panel-operational-summary .ops-v72-mobile-list {display:none;}
+@media(max-width:740px) {
+  #panel-operational-summary #ops-drivers > .ops-ranking {display:none!important;}
+  #panel-operational-summary #ops-detail {display:none!important;}
+  #panel-operational-summary #ops-drivers {padding:0 8px 8px!important;max-height:none;overflow:visible;}
+  #panel-operational-summary .ops-v72-mobile-list {display:grid;gap:6px;min-width:0;}
+  #panel-operational-summary .ops-v72-driver {
+    border:1px solid var(--v7-line);border-radius:10px;background:#fff;min-width:0;
+    color:var(--v7-ink);overflow:hidden;box-shadow:none;font-variant-numeric:tabular-nums;
+  }
+  #panel-operational-summary .ops-v72-driver-summary {
+    padding:9px 10px;cursor:pointer;display:block;min-height:44px;list-style:none;
+    outline-offset:-3px;
+  }
+  #panel-operational-summary .ops-v72-driver-summary::-webkit-details-marker {display:none;}
+  #panel-operational-summary .ops-v72-driver-summary::marker {content:"";}
+  #panel-operational-summary .ops-v72-summary-head {display:grid;grid-template-columns:22px minmax(0,1fr) auto 12px;gap:6px;align-items:start;}
+  #panel-operational-summary .ops-v72-rank {font-size:10px;color:var(--v7-muted);padding-top:3px;white-space:nowrap;}
+  #panel-operational-summary .ops-v72-driver-identity {min-width:0;display:grid;gap:4px;}
+  #panel-operational-summary .ops-v72-name {font-size:13px;font-weight:700;line-height:1.25;color:var(--v7-ink);overflow-wrap:anywhere;}
+  #panel-operational-summary .ops-v72-branches {display:flex;flex-wrap:wrap;gap:3px;min-width:0;}
+  #panel-operational-summary .ops-v72-branches .ops-branch-badge {font-size:9px;padding:2px 5px;line-height:1.2;}
+  #panel-operational-summary .ops-v72-score {text-align:right;min-width:54px;display:grid;gap:2px;align-content:start;}
+  #panel-operational-summary .ops-v72-score strong {font-size:17px;font-weight:750;color:#285e92;line-height:1.1;white-space:nowrap;}
+  #panel-operational-summary .ops-v72-score span {font-size:9px;color:var(--v7-muted);white-space:nowrap;}
+  #panel-operational-summary .ops-v72-chevron {color:var(--v7-muted);font-size:15px;line-height:1.1;align-self:center;}
+  #panel-operational-summary .ops-v72-driver[open] .ops-v72-chevron {transform:rotate(180deg);}
+  #panel-operational-summary .ops-v72-summary-foot {display:flex;align-items:center;gap:8px;margin-top:7px;padding-left:28px;}
+  #panel-operational-summary .ops-v72-counts {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;font-size:10px;color:var(--v7-muted);line-height:1.25;}
+  #panel-operational-summary .ops-v72-counts strong {font-size:12px;color:var(--v7-ink);}
+  #panel-operational-summary .ops-v72-progress {height:5px;border-radius:9px;background:#e5ebf1;flex:1;min-width:24px;max-width:95px;overflow:hidden;margin-left:auto;}
+  #panel-operational-summary .ops-v72-progress>span {height:100%;display:block;background:#285e92;border-radius:9px;}
+  #panel-operational-summary .ops-v72-driver[data-tone="positive"] :is(.ops-v72-score strong,.ops-v72-extra-metric[data-tone="positive"] strong) {color:#176344;}
+  #panel-operational-summary .ops-v72-driver[data-tone="positive"] .ops-v72-progress>span {background:#29866e;}
+  #panel-operational-summary .ops-v72-driver[data-tone="unknown"] .ops-v72-score strong {color:var(--v7-muted);}
+  #panel-operational-summary .ops-v72-driver[open] {border-color:#b8ccdd;}
+  #panel-operational-summary .ops-v72-expanded {border-top:1px solid var(--v7-line);background:#f6f8fa;padding:9px;min-width:0;}
+  #panel-operational-summary .ops-v72-extra-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+  #panel-operational-summary .ops-v72-extra-metric {background:white;padding:7px;border:1px solid var(--v7-line);border-radius:7px;display:grid;gap:3px;}
+  #panel-operational-summary .ops-v72-extra-metric span {font-size:10px;color:var(--v7-muted);}
+  #panel-operational-summary .ops-v72-extra-metric strong {font-size:14px;color:var(--v7-ink);overflow-wrap:anywhere;}
+  #panel-operational-summary .ops-v72-extra-metric[data-tone="positive"] strong {color:#176344;}
+  #panel-operational-summary .ops-v72-extra-metric[data-tone="warning"] strong {color:#89580b;}
+  #panel-operational-summary .ops-v72-coverage {font-size:10px;color:var(--v7-muted);margin:6px 0 9px;}
+  #panel-operational-summary .ops-v72-expanded h3 {font-size:12px;margin:7px 0;}
+  #panel-operational-summary .ops-v72-trips .scroll {max-width:100%;overflow:visible;}
+  #panel-operational-summary .ops-v72-trips .ops-detail-table tbody tr {margin-bottom:5px;padding:7px!important;}
+  #panel-operational-summary #ops-driver-sort {gap:6px;align-items:end;padding-bottom:7px;}
+  #panel-operational-summary #ops-sort-dir {white-space:nowrap;font-size:12px!important;padding:5px 9px!important;}
+  #panel-operational-summary #ops-sort-select {width:100%;min-width:0;text-overflow:ellipsis;}
+}
+@media(max-width:360px) {
+  #panel-operational-summary .ops-v72-driver-summary {padding:8px;}
+  #panel-operational-summary .ops-v72-summary-head {gap:4px;grid-template-columns:19px minmax(0,1fr) auto 10px;}
+  #panel-operational-summary .ops-v72-summary-foot {padding-left:23px;}
+  #panel-operational-summary .ops-v72-score strong {font-size:15px;}
+  #panel-operational-summary .ops-v72-name {font-size:12px;}
+}
