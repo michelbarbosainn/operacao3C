@@ -15,10 +15,11 @@ const ctx={
  coreBranchName:code=>({SUMARE:'Sumaré / SP',LONDRINA:'Londrina / PR'}[code]||code||'—'),
  syncBranchButtons:prefix=>{synced=prefix;}
 };
-const api=vm.runInNewContext(source.slice(start,end)+'\n({managementScope,managementBranchComparison,renderManagementSummary,syncManagementFilters,managementDailyTotals,managementMoney})',ctx);
+const directSource=source.slice(source.indexOf('function londrinaDirectGroups('),source.indexOf('function renderLondrinaDirectPanel('));
+const api=vm.runInNewContext('let managementBillingCache=null;\n'+directSource+source.slice(start,end)+'\n({managementScope,managementBranchComparison,renderManagementSummary,syncManagementFilters,managementDailyTotals,managementMoney})',ctx);
 const sp={branch:'SUMARE',revenue:1000,icms:100,total:600,margin:200};
-const pr={branch:'LONDRINA',total:300,revenue:null,icms:null,margin:null,revenuePreview:500};
-const pending={branch:'LONDRINA',total:null,revenue:null,icms:null,margin:null};
+const pr={id:'B1',plan:'B1',branch:'LONDRINA',total:300,revenue:null,icms:null,margin:null,revenuePreview:500};
+const pending={id:'B2',plan:'B2',branch:'LONDRINA',total:null,revenue:null,icms:null,margin:null};
 const legacy={revenue:100,icms:10,total:115,margin:-30};
 const rows=[sp,pr,pending,legacy];
 const branchCards=api.managementBranchComparison(rows);
@@ -39,8 +40,8 @@ assert.equal(zero.cost,0);assert.equal(zero.revenue,0);assert.equal(zero.margin,
 const unknown=api.managementBranchComparison([{...sp,branch:'OUTRA'}]);assert.equal(unknown.length,3);assert.equal(unknown[2].code,'OUTRA');
 api.renderManagementSummary(rows,'',scope,[legacy]);
 assert.match(host.innerHTML,/Comparativo por filial/);assert.match(host.innerHTML,/data-branch="SUMARE"/);assert.match(host.innerHTML,/data-branch="LONDRINA"/);
-assert.match(host.innerHTML,/aria-valuenow="100\.0"/);assert.match(host.innerHTML,/aria-valuenow="0\.0"/);
-assert.match(host.innerHTML,/Receita em prévia · não contabilizada/);assert.equal((host.innerHTML.match(/Receita em prévia/g)||[]).length,1);
+assert.match(host.innerHTML,/aria-valuenow="100\.0"/);assert.match(host.innerHTML,/aria-valuenow="50\.0"/);
+assert.match(host.innerHTML,/Receita tarifária preliminar/);assert.match(host.innerHTML,/Contribuição direta/);assert.match(host.innerHTML,/Margem direta não comparável/);assert.ok(host.innerHTML.includes(api.managementMoney(200)));
 assert.ok(host.innerHTML.includes(api.managementMoney(scope.cost)));
 assert.ok(host.innerHTML.includes(api.managementMoney(scope.revenue)));
 assert.ok(host.innerHTML.includes(api.managementMoney(scope.preview)));
