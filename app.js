@@ -2135,15 +2135,32 @@ function executiveFinanceHtml(rows,all,branch){
  return '<section aria-label="Visão financeira executiva"><div class="management-summary-heading"><h2>Visão financeira executiva</h2></div><div class="management-kpi-grid management-kpi-primary" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+(branch==='LONDRINA'?'':card('Margem operacional',pct==null?'—':managementPct(pct),'Após ICMS · '+sc.complete.length+' cálculos completos')+card('Resultado operacional',money(sc.margin),'Cálculos completos'))+(branch!=='SUMARE'&&rows.some(r=>r.branch==='LONDRINA')?card('Margem direta Londrina',dr>0?managementPct(100*dm/dr):'—','Antes de tributos'):'')+card('Saldo em aberto a pagar',money(p.balance),'Fretes · todas as datas · '+p.unknown+' custos pendentes')+card('Vencidos',money(p.overdue),'Vencimento estimado de fretes')+card('A vencer',money(p.future),'Inclui vencimentos de hoje')+(p.undated?card('Sem vencimento',money(p.undated),'Data indisponível'):'')+'</div></section>';
 }
 async function executiveHomeFinance(filters,current){
- const host=$('home-executive-finance');if(!host||!financeOwner)return;
- try{await loadBilling(true);if(!current()||!financeOwner)return;const all=managementBillingCache||[];const rows=all.filter(r=>(!filters.branch||(r.branch||'SUMARE')===filters.branch)&&(!filters.start||r.date>=filters.start)&&(!filters.end||r.date<=filters.end));host.innerHTML=executiveFinanceHtml(rows,all,filters.branch);const b=homeNode('button','secondary','Abrir gestão financeira');b.type='button';b.onclick=()=>showTab('management');host.append(b);}catch(e){if(current())host.textContent='Visão financeira indisponível. Atualize para tentar novamente.';}
+ if(!financeOwner)return;
+ const cards=[...$('home-branch-comparison').querySelectorAll('.branch-v86-card[data-branch]')];
+ const entries=cards.map(card=>{
+  const box=homeNode('div','branch-finance-compact');box.style.cssText='border-top:1px solid #dbe5ee;padding-top:8px;display:grid;gap:5px;margin-top:4px';
+  const line=(label)=>{const row=homeNode('div','');row.style.cssText='display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:12px';const value=homeNode('b','','…');row.append(homeNode('span','',label),value);box.append(row);return value;};
+  const margin=line(card.dataset.branch==='LONDRINA'?'Margem direta':'Margem operacional'),balance=line('Saldo a pagar');card.append(box);return {code:card.dataset.branch,margin,balance};
+ });
+ try{
+  await loadBilling(true);if(!current()||!financeOwner)return;
+  const all=managementBillingCache||[];
+  for(const e of entries){
+   const rows=all.filter(r=>(r.branch||'SUMARE')===e.code&&(!filters.start||String(r.date||'').slice(0,10)>=filters.start)&&(!filters.end||String(r.date||'').slice(0,10)<=filters.end));
+   const sc=managementScope(rows);let pct=sc.net>0&&sc.margin!=null?100*sc.margin/sc.net:null;
+   if(e.code==='LONDRINA'){const direct=londrinaDirectGroups(rows,all).filter(x=>x.contribution!=null),rev=direct.reduce((n,x)=>n+x.revenue,0);pct=rev>0?100*direct.reduce((n,x)=>n+x.contribution,0)/rev:null;}
+   const p=executivePayables(rows);
+   e.margin.textContent=pct==null?'—':managementPct(pct);e.margin.style.color=pct==null?'':pct<0?'#a52d2d':'#176b55';e.margin.title=e.code==='LONDRINA'?'Antes de tributos':'Após ICMS; somente cálculos completos';
+   e.balance.textContent=managementMoney(p.balance)+(p.unknown?' *':'');e.balance.title=p.unknown+' custos pendentes; saldo conhecido dos fretes no período selecionado';
+  }
+ }catch(e){if(current())for(const item of entries){item.margin.textContent='—';item.balance.textContent='—';item.balance.title='Consulta financeira indisponível';}}
 }
 async function loadHome(){
  const generation=++homeGeneration,context=coreContext;
  const current=()=>generation===homeGeneration&&context===coreContext&&tab==='home';
  const branch=$('home-branch'),period=$('home-period');
  $('home-greeting').textContent=homeGreeting($('who').textContent,Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())));
- homeShortcutRender();homePreferencesRender();securityScopeRender();homeClear();let financeHost=$('home-executive-finance');if(!financeHost){financeHost=homeNode('div','');financeHost.id='home-executive-finance';$('home-kpis').before(financeHost);}financeHost.replaceChildren();financeHost.hidden=!financeOwner;if(financeOwner)financeHost.textContent='Consultando visão financeira…';if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
+ homeShortcutRender();homePreferencesRender();securityScopeRender();homeClear();if(typeof notificationBadge==='function')notificationBadge(null);$('home-refresh').disabled=true;branch.disabled=true;period.disabled=true;
  $('home-status').textContent='Consultando rotas autorizadas…';
  try{
   if(!context||(!context.can_select_branch&&!context.branch_code))throw Error('Vínculo de filial não validado.');
